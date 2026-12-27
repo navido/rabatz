@@ -10,7 +10,7 @@ const BESIDE_TRACK = [...side([-16, -7, 8], 1), ...side([-16, -7, 8], -1)];
 export const PLAIN_STYLE = Object.freeze({ pass: 1, dash: 1, shot: 1, power: 1, pace: 1, wait: 0, keeper: 1 });
 export const ARENAS = [
   { id: 'dach', crew: 'chrome', danger: null, coils: COILS, style: {}, gear: {}, power: 'weld', prize: 'kralle' },
-  { id: 'kuehl', crew: 'frost', danger: 'ice', coils: COILS, style: { pass: 2.6, dash: 0.7, pace: 1.03 }, gear: { boots: 'kralle' }, power: 'magnet', prize: 'sprinter' },
+  { id: 'kuehl', crew: 'frost', danger: 'ice', coils: COILS, style: { pass: 2.6, dash: 0.7, pace: 1.05 }, gear: { boots: 'kralle' }, power: 'magnet', prize: 'sprinter' },
   { id: 'linie', crew: 'rats', danger: 'train', coils: BESIDE_TRACK, style: { wait: 3, pace: 0.99, dash: 1.1 }, gear: { boots: 'sprinter' }, power: 'wave', prize: 'isolator' },
   { id: 'schmelze', crew: 'slag', danger: 'vents', coils: COILS, style: { dash: 2.2, pace: 0.93, pass: 0.7 }, gear: { armour: 'isolator' }, power: 'over', prize: 'schiene' },
   { id: 'kanal', crew: 'ratings', danger: 'show', coils: BESIDE_TRACK, style: { shot: 1.2, power: 1.4, keeper: 1.08 }, gear: { arm: 'schiene' }, power: 'jam', prize: 'beben' },

@@ -14,7 +14,7 @@ import { createDangers } from './dangers.js';
 import { think } from './ai.js';
 
 export const TUNE = {
-  run: 8, carry: 7.4, accel: 40, slide: 6, ice: 10, dash: 15, dashTime: 0.24, dashRest: 0.95, reach: 0.95,
+  run: 8, carry: 7.4, accel: 40, slide: 6, ice: 13, dash: 15, dashTime: 0.24, dashRest: 0.95, reach: 0.95,
   down: 1.0, safe: 1.5, passSpeed: 23, shotMin: 20, shotMax: 34, charge: 0.7, gravity: 11,
   catch: 0.75, jumpTime: 0.55, volt: 7, itemTime: 7, keeperHold: 1.8,
   slam: 45, slamHot: 80, shock: 28, hit: 40, hard: 0.72, heal: 1.5,
