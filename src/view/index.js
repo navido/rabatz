@@ -6,6 +6,8 @@ import { B, HAND, makeFigure, makeSuitTexture } from './figure.js';
 import { animate, newMotion } from './anim.js';
 import { createPlace } from './place.js';
 import { createPost } from './post.js';
+import { LOOKS } from './arenas/index.js';
+import { arenaOf } from '../shared/arenas.js';
 
 const BIG = 1.22; // the players are larger than life, so they are easy to see on a phone
 const BALL = 0.31, FOV = 34, BITS = 380, STAINS = 46;
@@ -13,27 +15,32 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3
 
 const BLOOD = ['#c0101c', '#7d0810', '#e8252f'];
 
-export function createView(canvas, teams) {
+export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  scene.background = linear('#0a0816'); scene.fog = new THREE.Fog(linear('#1a1038'), 40, 95);
-  scene.add(new THREE.HemisphereLight('#b4c0ff', '#6a3a78', 1.05));
+  scene.fog = new THREE.Fog('#000', 40, 95);
+  const sky = new THREE.HemisphereLight(); scene.add(sky);
   const sun = new THREE.DirectionalLight('#e6ecff', 1.25); // the lamps on the masts
   sun.position.set(-6, 28, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 1024); sun.shadow.bias = -0.002; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 18, bottom: -18, near: 2, far: 60 }); scene.add(sun);
-  const post = createPost(renderer), spots = teams.map((t, i) => { const l = new THREE.PointLight(t.color, 1.1, 22, 1.6); l.position.set(i ? FIELD.x - 1 : 1 - FIELD.x, 3.2, 0); scene.add(l); return l; });
-  const place = createPlace(scene, teams), cam = new THREE.PerspectiveCamera(FOV, 2, 1, 140);
+  const post = createPost(renderer), spots = [0, 1].map((i) => { const l = new THREE.PointLight('#fff', 1.1, 22, 1.6); l.position.set(i ? FIELD.x - 1 : 1 - FIELD.x, 3.2, 0); scene.add(l); return l; });
+  let teams = null, place = null, figures = [], suits = null, worn = '', built = ''; // set by setArena
+  const cam = new THREE.PerspectiveCamera(FOV, 2, 1, 140);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const colorOf = (id) => teams[id < PER_TEAM ? 0 : 1].color;
-  const kits = Array.from({ length: PLAYERS }, (_, id) => { const t = teams[id < PER_TEAM ? 0 : 1], p = t.players[id % PER_TEAM], keeper = id % PER_TEAM === 0; return { suit: t.suit, plate: t.plate, neon: keeper ? t.keeper : t.color, skin: p.skin, crest: p.crest, nr: p.nr, keeper, cell: id }; });
-  const material = glowing(new THREE.MeshPhongMaterial({ vertexColors: true, map: makeSuitTexture(kits), skinning: true, shininess: 55, specular: 0x55597a }));
-  const figures = kits.map((kit, id) => {
-    const f = makeFigure(kit, material), body = new THREE.Group();
-    f.mesh.scale.multiplyScalar(BIG); body.add(f.mesh); scene.add(body);
-    return { ...f, body, motion: newMotion(), x: 0, y: 0, z: 0, face: 0, vx: 0, vz: 0, fall: 0, ready: false };
-  });
+  function dress(gear) {
+    for (const f of figures) { scene.remove(f.body); f.mesh.geometry.dispose(); f.mesh.skeleton.dispose(); }
+    suits?.map.dispose(); suits?.dispose();
+    const kits = Array.from({ length: PLAYERS }, (_, id) => { const side = id < PER_TEAM ? 0 : 1, t = teams[side], p = t.players[id % PER_TEAM], keeper = id % PER_TEAM === 0; return { suit: t.suit, plate: t.plate, neon: keeper ? t.keeper : t.color, skin: p.skin, crest: p.crest, nr: p.nr, keeper, cell: id, gear: gear[side], look: t.look }; });
+    suits = glowing(new THREE.MeshPhongMaterial({ vertexColors: true, map: makeSuitTexture(kits), skinning: true, shininess: 55, specular: 0x55597a }));
+    figures = kits.map((kit) => {
+      const f = makeFigure(kit, suits), body = new THREE.Group();
+      f.mesh.scale.multiplyScalar(BIG); body.add(f.mesh); scene.add(body);
+      return { ...f, body, motion: newMotion(), x: 0, y: 0, z: 0, face: 0, vx: 0, vz: 0, fall: 0, ready: false };
+    });
+  }
 
   // the ball: a steel shell with a glowing seam
   const seam = canvasTexture(256, 128, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 128); g.strokeStyle = '#fff'; g.lineWidth = 9; g.beginPath(); for (let i = 0; i <= 64; i++) g.lineTo(i * 4, 64 + Math.sin(i * Math.PI / 8) * 34); g.stroke(); });
@@ -45,19 +52,19 @@ export function createView(canvas, teams) {
   let ballSize = BALL;
 
   // whom a person controls: ring on the floor, arrow above the head, bar for the power
-  const marks = teams.map((team) => {
-    const color = new THREE.MeshBasicMaterial({ color: linear(team.color) }), white = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const marks = [0, 1].map(() => {
+    const color = new THREE.MeshBasicMaterial({ color: '#fff' }), white = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 0.95, 4), white), inner = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 4), color);
     const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.45, 4), color), bar = new THREE.Group();
     const back = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.32), new THREE.MeshBasicMaterial({ color: '#1b2350', depthTest: false })), fill = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.2), new THREE.MeshBasicMaterial({ color: '#ffcb3d', depthTest: false }));
     back.renderOrder = 8; fill.renderOrder = 9; bar.add(back, fill);
     ring.rotation.x = inner.rotation.x = -Math.PI / 2; ring.position.y = 0.03; inner.position.y = 0.035; arrow.rotation.x = Math.PI;
     const g = new THREE.Group(); g.add(ring, inner, arrow, bar); scene.add(g);
-    return { g, arrow, bar, fill };
+    return { g, arrow, bar, fill, color };
   });
 
   // armour of every runner, below the feet
-  const lives = figures.map((_, id) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.13), new THREE.MeshBasicMaterial({ color: linear(colorOf(id)) })), back = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.22), new THREE.MeshBasicMaterial({ color: '#05050c' })); m.rotation.set(-Math.PI / 2, 0, Math.PI / 2); back.rotation.copy(m.rotation); scene.add(back, m); return { m, back }; });
+  const lives = Array.from({ length: PLAYERS }, () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.13), new THREE.MeshBasicMaterial()), back = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.22), new THREE.MeshBasicMaterial({ color: '#05050c' })); m.rotation.set(-Math.PI / 2, 0, Math.PI / 2); back.rotation.copy(m.rotation); scene.add(back, m); return { m, back }; });
 
   // blood stays on the roof until the rain has taken it
   const stains = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 11).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ color: linear('#6e0610'), shininess: 120, specular: 0x885566, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), STAINS), pools = Array.from({ length: STAINS }, () => ({ size: 0, t: 0, x: 0, z: 0, a: 0 }));
@@ -160,7 +167,7 @@ export function createView(canvas, teams) {
     // options: turned = seen from behind team 1, so that this team also plays upwards. humans = who has a marker
     render(s, dt, { humans = [true, false] } = {}) {
       dt = clamp(num(dt), 0, 0.1); clock += dt;
-      placePlayers(s, dt); placeBall(s, dt); placeCamera(s, dt); place.update(dt, calm);
+      placePlayers(s, dt); placeBall(s, dt); placeCamera(s, dt); place.update(dt, { calm, low, state: s });
       marks.forEach((m, team) => {
         const f = figures[s.controlled[team]], on = humans[team] && s.phase !== 'end' && s.phase !== 'goal';
         m.g.visible = on; if (!on) return;
@@ -184,6 +191,7 @@ export function createView(canvas, teams) {
       if (post.able && !low) post.render(scene, cam, calm ? 0 : hurt); else renderer.render(scene, cam);
     },
     event(e) {
+      place.event(e);
       const hit = (v) => { if (!calm) shake = Math.max(shake, v); };
       const f = figures[Number.isInteger(e.player) && e.player >= 0 && e.player < PLAYERS ? e.player : 0], neon = teams[e.team === 1 ? 1 : 0].color;
       if (e.type === 'slam') { bleed(f.x, f.z, 12); stain(f.x + R(0.6), f.z + R(0.6), 0.25 + Math.random() * 0.25); burst(8, f.x, 1.3, f.z, 6, ['#ffffff', colorOf(e.player)], 0.09, 0.4); hit(0.6); place.cheer(0.4); }
@@ -203,6 +211,21 @@ export function createView(canvas, teams) {
       if (e.type === 'rabatz') { place.cheer(1); figures.forEach((q, i) => { if ((i < PER_TEAM ? 0 : 1) === e.team) burst(12, q.x, 1, q.z, 5, [neon, '#ffffff']); }); }
       if (e.type === 'goal') { place.cheer(1.6); hit(0.8); const x = (e.team === 0 ? 1 : -1) * (FIELD.x - 1); for (let i = 0; i < (calm ? 0 : 90); i++) spark(x + R(1.5), 1.5 + Math.random() * 2, R(3), R(6) - Math.sign(x) * 3, 3 + Math.random() * 7, R(6), 0.17, 2.2, [neon, '#ffffff', neon, '#ffab2e'][i % 4], 6); }
     },
+    // arena: id. teams: the pair of matchTeams(). gear: [gear, gear]. Builds only what is different from before.
+    setArena({ arena, teams: pair, gear = [null, null] }) {
+      const id = arenaOf(arena).id, place1 = JSON.stringify([id, pair]), worn1 = JSON.stringify([pair, gear]);
+      teams = pair;
+      if (built !== place1) {
+        built = place1; place?.dispose(); place = createPlace(scene, teams, arenaOf(id));
+        const T = LOOKS[id].theme;
+        scene.background = linear(T.back); scene.fog.color.copy(linear(T.fog[0])); scene.fog.near = T.fog[1]; scene.fog.far = T.fog[2];
+        sky.color.set(T.hemi[0]); sky.groundColor.set(T.hemi[1]); sky.intensity = T.hemi[2]; sun.color.set(T.sun[0]); sun.intensity = T.sun[1];
+      }
+      if (worn !== worn1) { worn = worn1; dress(gear); }
+      spots.forEach((l, i) => l.color.set(teams[i].color)); marks.forEach((m, i) => m.color.color.copy(linear(teams[i].color))); lives.forEach((l, i) => l.m.material.color.copy(linear(colorOf(i))));
+      for (const q of pools) q.size = 0; for (const q of pool) q.life = Math.min(q.life, 0.001);
+    },
+    get memory() { return { ...renderer.info.memory }; },
     setCamera(o) { turned = !!o.turned; for (const f of figures) f.ready = false; look.set(0, 0, 0); },
     resize(w, h) { W = w; H = h; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : 2)); renderer.setSize(w, h, false); if (low) post.free(); else { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); post.resize(v.x, v.y); } cam.aspect = w / h; cam.updateProjectionMatrix(); },
     lower() { low = true; renderer.shadowMap.enabled = false; sun.castShadow = false; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); view.resize(W, H); },

@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 const PORT = process.env.E2E_PORT || '8099'; // another port allows two runs at the same time
 
 export default defineConfig({
+  outputDir: `test-results/${PORT}`,
   testDir: 'tests/e2e',
   fullyParallel: true,
   timeout: 120_000,

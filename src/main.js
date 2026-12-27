@@ -2,7 +2,7 @@
 import { STEP } from './shared/constants.js';
 import { inkOn } from './shared/color.js';
 import { detectLanguage, setLanguage, t } from './shared/i18n.js';
-import { TEAMS } from './shared/teams.js';
+import { TEAMS, matchTeams } from './shared/teams.js';
 import { VERSION } from './shared/version.js';
 import { NO_INPUT, cleanInput, createMatch } from './sim/index.js';
 import { createView } from './view/index.js';
@@ -23,7 +23,7 @@ try {
 } catch { /* private mode or broken data */ }
 setLanguage(settings.language);
 
-const root = document.getElementById('ui'), view = createView(document.getElementById('game'), TEAMS), audio = createAudio(), input = createInput(root);
+const root = document.getElementById('ui'), view = createView(document.getElementById('game')), audio = createAudio(), input = createInput(root);
 audio.setOn(settings.sound);
 
 // kind: 'demo' behind the menu, 'solo', 'host' and 'guest' = two phones
@@ -37,7 +37,7 @@ function begin(next) {
   kind = next; rest = 0;
   match = kind === 'guest' ? null : createMatch({ seed: Number(params.get('seed')) || (Math.random() * 2 ** 31) | 0, humans: humans(), level: kind === 'demo' ? 1 : settings.level, seconds: Number(params.get('seconds')) || undefined });
   if (match) state = match.state;
-  view.setCamera({ turned: kind === 'guest' });
+  view.setArena({ arena: params.get('arena') || 'dach', teams: matchTeams(params.get('arena') || 'dach') }); view.setCamera({ turned: kind === 'guest' });
   const c = TEAMS[kind === 'guest' ? 1 : 0].color; input.color(c, inkOn(c));
   if (kind !== 'demo') play();
 }

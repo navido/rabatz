@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const out = join(root, 'dist');
+const out = join(root, process.env.OUT || 'dist'); // another folder allows two builds at the same time
 
 const { version: release } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const sounds = join(root, 'src/audio/samples');
