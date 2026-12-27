@@ -52,6 +52,14 @@ test('tour: a win opens the next arena and gives gear, both are still there afte
   expect(await page.evaluate(() => [__game.tour.best, __game.tour.gear.boots])).toEqual([[3, 0, 0, 0, 0], 'kralle']);
 });
 
+test('a pause while charging does not throw the ball afterwards', async ({ page }) => {
+  await open(page, '&arena=dach'); await manual(page); await page.evaluate(() => __game.run(1.5));
+  await page.evaluate(() => { const s = __game.state, p = s.players[1]; Object.assign(p, { x: -2, z: 0, down: 0, act: null }); s.controlled[0] = 1; Object.assign(s.ball, { owner: 1, mode: 'held', team: 0 }); p.hold = 0; });
+  await page.keyboard.down('KeyG'); await page.evaluate(() => __game.run(0.2)); expect(await page.evaluate(() => __game.state.charge[0])).toBeGreaterThan(0.1);
+  await page.locator('[data-act=pause]').tap(); await page.keyboard.up('KeyG'); await page.locator('[data-act=resume]').tap();
+  expect(await page.evaluate(() => { __game.run(0.1); return [__game.state.charge[0], __game.state.players[1].act]; })).toEqual([0, null]);
+});
+
 test('champion: winning Kanal X shows the scene, all stars unlock black chrome', async ({ page }) => {
   await page.addInitScript(() => { if (!localStorage.getItem('rabatz-tour')) localStorage.setItem('rabatz-tour', JSON.stringify({ best: [3, 3, 3, 3, 0] })); });
   await open(page, '&seconds=2'); await manual(page); await page.locator('[data-act=solo]').tap(); await page.locator('[data-screen=tour] [data-act=level][data-v="2"]').tap();

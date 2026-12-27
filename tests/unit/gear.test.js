@@ -65,7 +65,8 @@ test('Magnet: loose balls fly to the own crew', () => {
 });
 test('Druckwelle: knocks down opponents within 6 metres, nobody else', () => { const m = take('wave', (s, q) => { put(q, FOE, 4, 0); put(q, FOE + 1, 9, 0); put(q, 2, 3, 2); }); const d = (i) => m.state.players[i].down > 0; assert.deepEqual([d(FOE), d(FOE + 1), d(2)], [true, false, false]); assert.ok(m.state.players[FOE].hp > ARMOUR - 1); });
 test('Übertakter: throws are charged at once and the ball stays cool', () => {
-  const m = take('over'); hand(m, 1, 0, 4); assert.ok(!run(m, HOT + 0.5).some((e) => e.type === 'hot')); run(m, STEP, input({ b: 1, hold: true })); assert.equal(m.state.charge[0], 1);
+  const m = take('over'); hand(m, 1, 0, 4); assert.ok(!run(m, HOT + 0.5).some((e) => e.type === 'hot')); run(m, STEP, input({ b: 1, hold: true })); assert.equal(m.state.charge[0], 1); m.state.charge[0] = 0;
+  m.state.over[0] = 0.1; assert.ok(!run(m, HOT * 0.5, input({ b: 1, hold: true })).some((e) => e.type === 'hot')); // no surprise at its end
 });
 test('Störsender: the other keeper is slower for 5 seconds, then normal again', () => {
   const way = (m) => { const k = m.state.players[FOE - 1]; k.z = -2; Object.assign(m.state.ball, { owner: null, mode: 'loose', x: 0, y: 1, z: 12, vx: 0, vz: 0, vy: 0 }); const z = k.z; run(m, 0.3); return k.z - z; };

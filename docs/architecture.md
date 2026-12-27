@@ -22,7 +22,7 @@ x: along the field, -27 to 27. z: across, -13 to 13. y: up. Team 0 plays towards
 
     createMatch({ seed, humans: [bool, bool], level: 0..2, seconds, arena, gear: [set, set], items: [ids], weak: [bool, bool] }) -> { state, step(inputs), drainEvents() }
 
-Without `arena`, `gear`, `items` and `weak` a match is the same as in version 0.1. `weak` = this crew is a little weaker, after two defeats of the person. With an `arena` the crews take turns in who is asked first, so no side has an advantage.
+Without `arena`, `gear`, `items` and `weak` a match is the same as in version 0.1. `weak` = this crew is a little weaker, after two defeats of the person. With an `arena` the crews take turns in who is asked first, so no side has an advantage, and the keeper fetches a ball that lies in the goal area.
 
 One `step` is 1/60 s. `a` and `b` count the presses of the buttons, so a lost packet never loses a press. `cleanInput` checks everything. `ai.js` moves every player whom no person controls. `dangers.js` runs ice, train, vents and the changing show.
 
@@ -67,7 +67,7 @@ After `hi` both phones know the union of what is unlocked. The host picks the ar
 
 `place.js` builds field, goals, walls, coils and crowd in the colours of the arena. `arenas/<id>.js` exports `{ theme, build(tools) }`: the theme holds the colours and may paint on the floor (`surface` or `floor`, `shine` = the part that glows), set its `gloss` and leave a `gate` open for the train. `build` adds what stands around the field to `tools.root` and returns `{ update(dt, { calm, low, state, clock, joy }), event(e) }`. `danger-ice.js`, `danger-train.js` and `danger-vents.js` draw the dangers, `update(dt, danger | null, { calm, low, state, clock })`. `effects.js` has mist, smoke, fire, sparks, rain and signs with one draw call each. `build` may take places out of `spots` (the crowd), but not add any. `setArena` disposes everything below `root`, so nothing else may hold on to graphics memory.
 
-`figure.js` builds the clones with their gear, `post.js` the glow. A vertex colour from `glow()` in `geo.js` shines by itself. The movements (`anim*.js`) come from Handball Mega Spiel. With "reduced motion" (`calm`) there is no shaking and no flying parts. A slow device loses shadows and the glow (`lower`, `low`).
+`figure.js` builds the clones, `figure-gear.js` what they wear, `bones.js` their skeleton, `fx.js` rings, trails and sparks, `holo.js` the power-ups, `stage.js` the two scenes without a match, `post.js` the glow. A vertex colour from `glow()` in `geo.js` shines by itself. The movements (`anim*.js`) come from Handball Mega Spiel. With "reduced motion" (`calm`) there is no shaking and no flying parts. `lower()` makes the picture cheaper in two steps: first without shadows, then without the glow and with fewer pixels. It returns true while there is a next step. `view.calls` counts the draw calls of a whole picture.
 
 ## UI
 

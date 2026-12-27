@@ -21,7 +21,8 @@ export function pack(s, n) {
   };
 }
 
-const numbers = (list, n) => Array.isArray(list) && list.length === n && list.every(Number.isFinite);
+// Nothing in a match is ever this large. Larger numbers would break the picture for good.
+const numbers = (list, n) => Array.isArray(list) && list.length === n && list.every((v) => Number.isFinite(v) && Math.abs(v) < 1e4);
 const id = (v) => (Number.isInteger(v) && v >= 0 && v < PLAYERS ? v : null), team = (v) => (v === 0 || v === 1 ? v : null);
 
 const danger = (d) => ({ kind: KINDS[d[0]] ?? null, phase: DANGER[d[1]] || 'quiet', t: d[2], mask: d[3] & 63, pos: d[4], dir: d[5] < 0 ? -1 : 1, next: KINDS[d[6]] ?? null, show: d[7] });

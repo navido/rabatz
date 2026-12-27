@@ -1,6 +1,6 @@
 // Styles of tour, gear, help, the end of a match and the champion scene. --a = colour of an arena, --i = place in a list.
 export const SCREENS = `
-.fr{position:relative;isolation:isolate;background:var(--f,#4a3a96);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}.fr::before{content:"";position:absolute;inset:2px;z-index:-1;clip-path:inherit;background:var(--in,#131029)}
+.fr{position:relative;isolation:isolate;background:var(--f,#4a3a96);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}.fr::before{content:"";position:absolute;top:2px;right:2px;bottom:2px;left:2px;z-index:-1;clip-path:inherit;background:var(--in,#131029)}
 .roll{position:relative;overflow-y:auto;overflow-x:hidden;pointer-events:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;scrollbar-width:none}.roll::-webkit-scrollbar{display:none}
 .node{display:grid;place-items:center;flex:none;width:44px;height:44px;color:var(--a,var(--acid));background:#0b0918;clip-path:polygon(28% 0,72% 0,100% 28%,100% 72%,72% 100%,28% 100%,0 72%,0 28%)}#ui .node .ic{width:26px;height:26px}
 .who{display:block;flex:1;min-width:0;text-align:left}.who b,.who small{display:block}

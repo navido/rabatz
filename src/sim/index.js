@@ -14,7 +14,7 @@ import { createDangers } from './dangers.js';
 import { think } from './ai.js';
 
 export const TUNE = {
-  run: 8, carry: 7.4, accel: 40, slide: 6, dash: 15, dashTime: 0.24, dashRest: 0.95, reach: 0.95,
+  run: 8, carry: 7.4, accel: 40, slide: 6, ice: 10, dash: 15, dashTime: 0.24, dashRest: 0.95, reach: 0.95,
   down: 1.0, safe: 1.5, passSpeed: 23, shotMin: 20, shotMax: 34, charge: 0.7, gravity: 11,
   catch: 0.75, jumpTime: 0.55, volt: 7, itemTime: 7, keeperHold: 1.8,
   slam: 45, slamHot: 80, shock: 28, hit: 40, hard: 0.72, heal: 1.5,
@@ -64,7 +64,7 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
   const ownGoal = (team) => -attackDir(team) * FIELD.x;
   const canAct = (p) => p.down <= 0 && !p.act && p.jump <= 0 && p.dash <= 0;
   const goalDist = (p, team) => Math.hypot(p.x - attackDir(team) * FIELD.x, p.z);
-  // Who is asked first has a small advantage, for example at a catch. So the crews take turns from step to step. Without an arena team 0 is always first, as in 0.1.
+  // Who is asked first has a small advantage, for example at a catch. So the crews take turns from step to step. Without an arena everything is exactly as in 0.1.
   const back = [...players.slice(PER_TEAM), ...players.slice(0, PER_TEAM)], fair = arena !== undefined;
   let swap = false;
   const inTurn = () => (swap ? back : players), teams = () => (swap ? [1, 0] : [0, 1]);
@@ -78,7 +78,7 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     if (s.volt[team] >= 1) { s.volt[team] = 0; s.rabatz[team] = TUNE.volt; say('rabatz', { team }); }
   }
   const speedOf = (p) => (b.owner === p.id ? TUNE.carry : TUNE.run) * (s.rabatz[p.team] > 0 ? 1.18 : 1) * (s.stim[p.team] > 0 ? 1.25 : 1) * st[p.team].speed;
-  const slides = (p) => !st[p.team].grip && (s.oil[p.team] > 0 || dangers.icy(p.x, p.z));
+  const gripOf = (p) => (st[p.team].grip ? TUNE.accel : s.oil[p.team] > 0 ? TUNE.slide : dangers.icy(p.x, p.z) ? TUNE.ice : TUNE.accel);
 
   function setAnim(p, anim) { if (p.anim !== anim) { p.anim = anim; p.animT = 0; } }
   function give(p) {
@@ -288,7 +288,7 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     else if (p.dash > 0) { p.dash -= STEP; p.vx = p.dx * TUNE.dash; p.vz = p.dz * TUNE.dash; }
     else if (p.jump <= 0) {
       const v = speedOf(p) * (p.act ? 0.35 : 1), wx = p.want.x * v, wz = p.want.z * v;
-      const grip = slides(p) ? TUNE.slide : TUNE.accel, dx = wx - p.vx, dz = wz - p.vz, l = Math.hypot(dx, dz), step = grip * STEP;
+      const grip = gripOf(p), dx = wx - p.vx, dz = wz - p.vz, l = Math.hypot(dx, dz), step = grip * STEP;
       const k = l <= step ? 1 : step / l;
       p.vx += dx * k; p.vz += dz * k;
       if (!p.act && Math.hypot(p.want.x, p.want.z) > 0.15) p.face = Math.atan2(p.want.x, p.want.z);
@@ -321,9 +321,12 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
       p.plan.wait -= STEP;
       if (p.plan.wait > 0) z = p.z; else { z = clamp(num(p.plan.guess), -GOAL.half, GOAL.half); v = 7.5; if (p.anim !== 'save' && Math.abs(z - p.z) > 0.25) { setAnim(p, 'save'); p.side = Math.sign(z - p.z); } }
     } else if (p.anim === 'save' && p.animT > 0.6) { setAnim(p, 'idle'); p.side = 0; }
+    let x = g + d * 1.1, w = 3;
+    // A ball that lies in the goal area belongs to the keeper, nobody else can walk there. Version 0.1 left it alone.
+    if (fair && s.phase === 'play' && b.owner === null && b.mode === 'loose' && Math.hypot(b.x - g, b.z) < AREA + 0.3 && Math.hypot(b.vx, b.vz) < 7) { x = b.x; z = b.z; v = w = 5.5; }
     if (s.jam[p.team] > 0) v *= 0.5;
     const dz = clamp(z - p.z, -v * STEP, v * STEP);
-    p.vz = dz / STEP; p.vx = clamp((g + d * 1.1 - p.x) * 5, -3, 3);
+    p.vz = dz / STEP; p.vx = clamp((x - p.x) * 5, -w, w);
     p.face = Math.atan2(b.x - p.x, b.z - p.z);
     if (b.owner === p.id) p.face = d * Math.PI / 2;
   }
@@ -350,6 +353,7 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
       b.x = p.x + Math.sin(p.face) * 0.35; b.z = p.z + Math.cos(p.face) * 0.35; b.y = p.y + 1; b.vx = p.vx; b.vz = p.vz; b.vy = 0;
       if (s.phase !== 'play') return;
       p.hold += STEP;
+      if (s.over[p.team] > 0) p.hold = Math.min(p.hold, HOT * 0.45); // afterwards the usual warning comes first
       if (p.keeper) { if (p.hold > TUNE.keeperHold && !pass(p)) pass(p, attackDir(p.team), 0); } else if (p.hold > HOT && !p.act && s.over[p.team] <= 0) { popOut(p, 3); say('hot', { player: p.id }); }
       return;
     }

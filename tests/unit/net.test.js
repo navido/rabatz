@@ -35,6 +35,6 @@ for (const { id: arena } of ARENAS) test(`a snapshot brings the whole picture to
 
 test('a broken snapshot is ignored', () => {
   const d = snap.pack(createMatch().state, 1);
-  for (const bad of [null, {}, { ...d, p: d.p.slice(1) }, { ...d, m: d.m.map(String) }, { ...d, b: 'x' }, { ...d, i: [1] }, { ...d, d: [1] }, { ...d, d: 'x' }]) assert.equal(snap.unpack(bad), null);
+  for (const bad of [null, {}, { ...d, p: d.p.slice(1) }, { ...d, m: d.m.map(String) }, { ...d, b: 'x' }, { ...d, i: [1] }, { ...d, d: [1] }, { ...d, d: 'x' }, { ...d, b: d.b.map((v, i) => (i === 3 ? 1e308 : v)) }]) assert.equal(snap.unpack(bad), null);
   assert.equal(snap.unpack({ ...d, b: d.b.map((v, i) => (i === 6 ? 99 : v)) }).ball.owner, null);
 });

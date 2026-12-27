@@ -30,7 +30,7 @@ export function makeSuitTexture(list) {
 // One material for all clones. A thin light at the edge lifts them off the dark floor, "gloss" adds a painted reflection:
 // a bright sky above a dark line, which looks like chrome without a picture of the world.
 export function suitMaterial(map) {
-  const m = glowing(new THREE.MeshPhongMaterial({ vertexColors: true, map, skinning: true, shininess: 55, specular: 0x3a3e55 })), shine = m.onBeforeCompile;
+  const m = glowing(new THREE.MeshPhongMaterial({ vertexColors: true, map, skinning: true, shininess: 55, specular: 0x1b1e2a })), shine = m.onBeforeCompile;
   m.onBeforeCompile = (s) => {
     shine(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float gloss; varying float vGloss;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGloss = gloss;');

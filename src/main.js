@@ -59,7 +59,7 @@ function dress(what, swapped = false) {
   const c = pair[kind === 'guest' ? 1 : 0].color; input.color(c, inkOn(c));
 }
 function stage(name) { staged = name; view.stage(name); }
-function play() { mode = 'match'; ui.show('hud'); input.setEnabled(true); audio.place(setup.arena); audio.music(true); }
+function play() { mode = 'match'; ui.show('hud'); input.setEnabled(true); audio.place(setup.arena); audio.music(true); if (document.hidden) pause(); }
 function quiet() { input.setEnabled(false); audio.place('menu'); audio.music(true); } // the calm tune of all screens without a match
 
 // ---- alone: tour -> gear -> match -> result -> gear of the next arena ----
@@ -85,7 +85,7 @@ function pause(from) {
   mode = 'pause'; input.setEnabled(false); audio.music(false); ui.show('pause'); buzz(0);
   if (from !== 'net') link?.send({ t: 'pause' });
 }
-function resume(from) { if (mode !== 'pause') return; play(); if (from !== 'net') link?.send({ t: 'resume' }); }
+function resume(from) { if (mode !== 'pause') return; if (match) match.state.charge = [0, 0]; /* no thumb is on the button any more, so nobody throws */ play(); if (from !== 'net') link?.send({ t: 'resume' }); }
 function finish() {
   mode = 'end'; quiet();
   if (kind !== 'solo') { ui.end(state, me(), null); return; }
@@ -135,7 +135,7 @@ function receive(role, d) {
   } else if (d.t === 'bye') link.close();
   else if (!lobby) return;
   else if (d.t === 'pick') { if (mode === 'lobby') { const was = lobby.state.arena; lobby.receive(d); if (was !== lobby.state.arena) changed(); else { showGear(); go(); } }
-  } else if (d.t === 'lobby') { if (mode === 'end') openLobby(); } else if (d.t === 'pause') pause('net');
+  } else if (d.t === 'lobby') { if (mode === 'end' || kind === 'guest') openLobby(); } else if (d.t === 'pause') pause('net');
   else if (d.t === 'resume') resume('net');
   else if (role === 'host') {
     if (d.t === 'i') { const i = cleanInput(d); if (i.a >= far.a && i.b >= far.b) far = i; }
@@ -143,7 +143,7 @@ function receive(role, d) {
   } else {
     if (d.t === 'start') begin('guest', lobby.started(d));
     if (d.t === 'e' && kind === 'guest' && Array.isArray(d.l)) for (const e of d.l.slice(0, 40)) if (e && typeof e.type === 'string') happen(e);
-    if (d.t === 's' && kind === 'guest' && d.n > got) { const s = unpack(d); if (s) { got = d.n; state = s; if (s.phase === 'end' && mode === 'match') finish(); } }
+    if (d.t === 's' && kind === 'guest' && d.n > got) { const s = unpack(d); if (s) { got = d.n; state = s; if (s.phase === 'end' && (mode === 'match' || mode === 'pause')) finish(); } }
   }
 }
 // Both choose gear, the host also the arena. When both are ready, the host starts.

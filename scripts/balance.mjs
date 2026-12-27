@@ -1,6 +1,6 @@
 // Lets the computer play against itself on all processor cores and prints who wins. The same seed gives the same table.
 //   node scripts/balance.mjs arenas [matches] [level]    wins of the left side, goals, scrapped clones, share of the dangers
-//   node scripts/balance.mjs gear [matches] [arena]      every single piece against standard gear, in all arenas or in one
+//   node scripts/balance.mjs gear [matches] [arena]      every single piece against standard gear, in all arenas or in one. ONLY=klotz,bulle checks some
 //   node scripts/balance.mjs sets [matches] [arena]      all 63 combinations of pieces against standard gear
 //   node scripts/balance.mjs crews [matches]             the crews of the tour with their gear and style against the plain crew
 import { availableParallelism } from 'node:os';
@@ -36,7 +36,7 @@ async function main([what = 'arenas', n = '200', extra]) {
   const count = Number(n); let jobs, name, limits = null;
   if (what === 'arenas') { jobs = ARENA_IDS.map((arena) => ({ arena, n: count, level: Number(extra ?? 1) })); name = (j) => j.arena; }
   else if (what === 'crews') { jobs = ARENAS.map((a) => ({ arena: a.id, gear: a.gear, crew: true, n: count })); name = (j) => j.arena; }
-  else if (what === 'gear') { jobs = (extra ? [extra] : ARENA_IDS).flatMap((arena) => PIECES.map((p) => ({ arena, gear: { [GEAR[p].slot]: p }, n: count }))); name = (j) => `${j.arena} ${Object.values(j.gear)}`; limits = [0.4, 0.6]; }
+  else if (what === 'gear') { jobs = (extra ? [extra] : ARENA_IDS).flatMap((arena) => PIECES.filter((p) => !process.env.ONLY || process.env.ONLY.split(',').includes(p)).map((p) => ({ arena, gear: { [GEAR[p].slot]: p }, n: count }))); name = (j) => `${j.arena} ${Object.values(j.gear)}`; limits = [0.4, 0.6]; }
   else if (what === 'sets') {
     const of = (slot) => [null, ...PIECES.filter((p) => GEAR[p].slot === slot)], sets = of('armour').flatMap((a) => of('arm').flatMap((b) => of('boots').map((c) => ({ [SLOTS[0]]: a, [SLOTS[1]]: b, [SLOTS[2]]: c })))).filter((s) => Object.values(s).some(Boolean));
     jobs = sets.map((gear) => ({ arena: extra || 'dach', gear, n: count })); name = (j) => Object.values(j.gear).map((v) => v || '-').join(' '); limits = [0, 0.65];

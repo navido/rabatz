@@ -2,7 +2,7 @@
 export const SLOTS = ['armour', 'arm', 'boots'];
 // Factors multiply, everything else is a value of its own. What is not named here is standard.
 export const GEAR = {
-  klotz: { slot: 'armour', armour: 1.5, speed: 0.97 },
+  klotz: { slot: 'armour', armour: 1.5, speed: 0.975 },
   stachel: { slot: 'armour', armour: 0.8, spikes: 15 },
   isolator: { slot: 'armour', armour: 0.85, shock: 0.5 },
   schiene: { slot: 'arm', hardShot: 1.2, charge: 1.4 },
@@ -10,7 +10,7 @@ export const GEAR = {
   beben: { slot: 'arm', quake: 2, spread: 1.6 },
   kralle: { slot: 'boots', grip: true, ram: 0.8 },
   sprinter: { slot: 'boots', speed: 1.03, rest: 1.5 },
-  bulle: { slot: 'boots', speed: 0.98, ram: 1.4 },
+  bulle: { slot: 'boots', speed: 0.985, ram: 1.4 },
 };
 export const PIECES = Object.keys(GEAR);
 export const NO_GEAR = Object.freeze({ armour: null, arm: null, boots: null });

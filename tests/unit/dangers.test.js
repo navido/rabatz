@@ -76,3 +76,10 @@ test('a weak crew wins less often', () => {
   const wins = (weak) => { let n = 0; for (let seed = 1; seed < 41; seed++) { const m = bare({ seed, arena: 'dach', level: 1, weak: [false, weak] }); while (m.state.phase !== 'end') m.step(); n += m.state.winner === 1 ? 1 : m.state.winner === null ? 0.5 : 0; } return n; };
   assert.ok(wins(true) < wins(false) - 3); assert.equal(ARMOUR, 100);
 });
+test('a ball that lies in a goal area does not stay there: the keeper fetches it and goes back', () => {
+  for (const [x, z] of [[25.6, 2.7], [22, 4], [-21.5, -2]]) {
+    const m = playing({ arena: 'dach' }); Object.assign(m.state.ball, { owner: null, mode: 'loose', team: 0, x, y: 0.16, z, vx: 0, vy: 0, vz: 0 }); let t = 0;
+    while (m.state.ball.owner === null && t < 5) { run(m, STEP); t += STEP; } assert.ok(t < 3, `${x} ${t}`); run(m, 4); assert.ok(m.state.players.filter((p) => p.keeper).every((p) => Math.abs(p.x) > FIELD.x - 1.6));
+  }
+  let worst = 0; for (let seed = 1; seed < 25; seed++) { const m = bare({ seed, arena: 'dach', level: 1 }); let free = 0; while (m.state.phase !== 'end') { m.step(); free = m.state.ball.owner === null && m.state.phase === 'play' ? free + STEP : 0; worst = Math.max(worst, free); } } assert.ok(worst < 8, `${worst}`);
+});
