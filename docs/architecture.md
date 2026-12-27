@@ -22,7 +22,7 @@ x: along the field, -27 to 27. z: across, -13 to 13. y: up. Team 0 plays towards
 
     createMatch({ seed, humans: [bool, bool], level: 0..2, seconds, arena, gear: [set, set], items: [ids], weak: [bool, bool] }) -> { state, step(inputs), drainEvents() }
 
-Without `arena`, `gear`, `items` and `weak` a match is the same as in version 0.1. `weak` = this crew gets help taken away after two defeats of the person.
+Without `arena`, `gear`, `items` and `weak` a match is the same as in version 0.1. `weak` = this crew is a little weaker, after two defeats of the person. With an `arena` the crews take turns in who is asked first, so no side has an advantage.
 
 One `step` is 1/60 s. `a` and `b` count the presses of the buttons, so a lost packet never loses a press. `cleanInput` checks everything. `ai.js` moves every player whom no person controls. `dangers.js` runs ice, train, vents and the changing show.
 
@@ -57,7 +57,7 @@ Timers per team in seconds: `rabatz`, `stim`, `oil` (this team slides), `magnet`
 - `lobby.js`: what both people have chosen before a match. Checks every value from the other phone.
 - `qr.js`: draws and reads QR codes.
 
-The phone that invites runs the sim (host). The other one (guest) sends its input 40 times a second and shows snapshots, 30 a second. Messages: `hi` (version, unlocked), `pick` (arena, gear, look, ready), `start` (arena, gear, looks), `e` (events), `s` (snapshot), `i` (input), `pause`, `resume`, `again`, `bye`. The number of a snapshot counts on over a rematch, so late packets of the old match are ignored.
+The phone that invites runs the sim (host). The other one (guest) sends its input 40 times a second and shows snapshots, 30 a second. Messages: `hi` (version, unlocked), `pick` (arena, gear, look, ready), `start` (arena, gear, looks), `e` (events), `s` (snapshot), `i` (input), `pause`, `resume`, `again`, `lobby` (back to the choice of gear), `bye`. The number of a snapshot counts on over a rematch, so late packets of the old match are ignored.
 
 After `hi` both phones know the union of what is unlocked. The host picks the arena, both pick gear, and the match starts when both are ready. These matches do not count for the tour.
 
@@ -65,24 +65,29 @@ After `hi` both phones know the union of what is unlocked. The host picks the ar
 
 `view.setArena({ arena, teams, gear })`, `view.render(state, dt, { humans })`, `view.event(event)`, `view.setCamera({ turned })`, `view.stage(null | 'gear' | 'champion')`. `gear` shows one own clone from close up in the upper part of the screen, `champion` the own crew with its prize.
 
-`place.js` builds field, goals, walls, coils and crowd in the colours of the arena. `arenas/<id>.js` exports `{ theme, build(tools) }`: `build` adds what stands around the field to `tools.root` and returns `{ update(dt, { calm, low, state, clock, joy }), event(e) }`. `danger-ice.js`, `danger-train.js` and `danger-vents.js` draw the dangers, `update(dt, danger | null, { calm, low, state, clock })`. `setArena` disposes everything below `root`, so nothing else may hold on to graphics memory.
+`place.js` builds field, goals, walls, coils and crowd in the colours of the arena. `arenas/<id>.js` exports `{ theme, build(tools) }`: the theme holds the colours and may paint on the floor (`surface` or `floor`, `shine` = the part that glows), set its `gloss` and leave a `gate` open for the train. `build` adds what stands around the field to `tools.root` and returns `{ update(dt, { calm, low, state, clock, joy }), event(e) }`. `danger-ice.js`, `danger-train.js` and `danger-vents.js` draw the dangers, `update(dt, danger | null, { calm, low, state, clock })`. `effects.js` has mist, smoke, fire, sparks, rain and signs with one draw call each. `build` may take places out of `spots` (the crowd), but not add any. `setArena` disposes everything below `root`, so nothing else may hold on to graphics memory.
 
 `figure.js` builds the clones with their gear, `post.js` the glow. A vertex colour from `glow()` in `geo.js` shines by itself. The movements (`anim*.js`) come from Handball Mega Spiel. With "reduced motion" (`calm`) there is no shaking and no flying parts. A slow device loses shadows and the glow (`lower`, `low`).
 
 ## UI
 
-`ui.show(name)`, `ui.tour(o)`, `ui.gear(o)`, `ui.end(state, me, result)`, `ui.champion(o)`, `ui.link(o)`, `ui.update(state, turned)`, `ui.event(event, me)`, `ui.setTeams(pair)`. The UI never changes the progress. It calls `on.<action>()`, `main.js` decides.
+`ui.show(name)`, `ui.menu({ stars })`, `ui.tour(o)`, `ui.gear(o)`, `ui.end(state, me, result)`, `ui.champion(o)`, `ui.link(o)`, `ui.update(state, turned)`, `ui.event(event, me)`, `ui.setTeams(pair)`. The UI never changes the progress. It calls `on.<action>()`, `main.js` decides.
 
     ui.tour({ tour, level })                       on.arena(id), on.home(), settings.level through on.settings()
-    ui.gear({ arena, gear, look, unlocked, lobby })  on.wear({ gear, look }), on.fight(), on.tour()
+    ui.gear({ arena, gear, look, unlocked, fresh, lobby })  on.wear({ gear, look }), on.fight(), on.tour()
         lobby: null, or { host, arenas, ready, other: { gear, ready } } -> on.place(id), on.ready(bool), on.home()
     ui.end(state, me, result)                      on.again(), on.next(), on.tour(), on.home()
-        result: null (two phones), or { arena, level, tour, news, next: arena id | null, helped }
+        fresh: pieces that get the tag "new"
+        result: null (two phones, with on.change() back to the lobby), or { arena, level, tour, news, next: arena id | null, helped }
     ui.champion({ stars })                         on.crowned()
 
 ## Audio
 
-`audio.event(event)`, `audio.place(arena)` picks the tune, `audio.music(playing, hurry)`, `audio.update()`. Everything except five short recordings is made in the browser.
+`audio.event(event)`, `audio.place(arena | 'menu')` picks the tune, `audio.music(playing, hurry)`, `audio.update(state, me)` lets music and crowd follow the match. Also plays `click`, `star`, `reward` and `champion` for the UI. An event needs an entry in `SOUNDS` or `SILENT`. Everything except five short recordings is made in the browser.
+
+## Feel
+
+`main.js` stops the match for a moment after hard hits and slows it down after a goal, only when one person plays alone and without "reduced motion". The sim does not know about it. Phones that can vibrate do so.
 
 ## Test parameters
 

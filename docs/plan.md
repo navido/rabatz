@@ -1,6 +1,6 @@
 # Plan for the goal
 
-How we build [goal.md](goal.md): five arenas, gear, power-ups and unlocking. Status: plan only, nothing is built yet.
+How we build [goal.md](goal.md): five arenas, gear, power-ups and unlocking. Status: stages 1 to 3 are built together as version 0.4, the results are at the end. Stage 0 needs real phones and is still open.
 
 The plan uses the three proposals under "Open questions" in the goal: one set of gear for the whole crew, the computer uses gear from arena 2, nothing is ever taken away. If one of them changes, steps 1.3 and 1.5 change too.
 

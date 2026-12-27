@@ -1,8 +1,8 @@
 # Rabatz
 
-Illegal clone handball at night on roof 44. Five runners and a keeper per crew, electric walls, no referee. For adults: there is blood.
+Illegal clone handball in five arenas of a neon city. Five runners and a keeper per crew, electric walls, no referee. For adults: there is blood.
 
-- **Alone** against the computer: easy, pro or bloodbath
+- **Alone** on a tour against five crews: easy, pro or bloodbath
 - **Two phones** in the same Wi-Fi or hotspot, directly connected with two QR codes, without a server
 
 Hold the phone upright. You always play upwards, also on the second phone. A match takes about three minutes.
@@ -15,7 +15,9 @@ Hold the phone upright. You always play upwards, also on the second phone. A mat
 - A fully charged throw knocks down everybody in its way.
 - Without armour a clone is scrap. The printer sends a new one after 6 seconds, until then the crew is one short.
 - Hits, passes, saves and above all the six coils fill your bar. A full bar means 7 seconds of Rabatz: faster, harder, unstoppable.
-- Holograms hold a stim, a wrecking ball or oil for the other crew.
+- Holograms hold power-ups: a stim, a wrecking ball, oil for the other crew, and five more to unlock.
+- Every arena has one danger of its own: ice, a train, fire from the floor, or a show that changes the rule.
+- A win opens the next arena, a power-up and a piece of gear. Stars unlock the rest. Nothing is ever taken away.
 - After a draw the next goal wins.
 
 ## Controls

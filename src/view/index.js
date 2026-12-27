@@ -1,219 +1,272 @@
 // 3D view. Reads the state of the match, never changes it. See docs/architecture.md.
 import * as THREE from 'three';
 import { FIELD, HOT, PER_TEAM, PLAYERS } from '../shared/constants.js';
-import { Builder, canvasTexture, clamp, glow, glowing, linear, num } from './geo.js';
-import { B, HAND, makeFigure, makeSuitTexture } from './figure.js';
+import { arenaOf, onIce } from '../shared/arenas.js';
+import { Builder, canvasTexture, clamp, glow, glowing, linear, num, smooth } from './geo.js';
+import { B, HAND, makeFigure, makeSuitTexture, suitMaterial } from './figure.js';
 import { animate, newMotion } from './anim.js';
 import { createPlace } from './place.js';
 import { createPost } from './post.js';
+import { createStage } from './stage.js';
+import { createHolo, tintOf } from './holo.js';
+import { ARC, ARROW, BAR, BEAM, DASH, DIAMOND, DISC, R, RING, SHADE, STREAK, createFx } from './fx.js';
 import { LOOKS } from './arenas/index.js';
-import { arenaOf } from '../shared/arenas.js';
 
 const BIG = 1.22; // the players are larger than life, so they are easy to see on a phone
-const BALL = 0.31, FOV = 34, BITS = 380, STAINS = 46;
-const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), E = new THREE.Euler(), C = new THREE.Color();
-
-const BLOOD = ['#c0101c', '#7d0810', '#e8252f'];
+const BALL = 0.31, WRECK = 0.52, FOV = 34, PATH = 12;
+const P = new THREE.Vector3(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3(), C = new THREE.Color();
+const BLOOD = ['#c0101c', '#7d0810', '#e8252f'], EMBER = ['#ffd27a', '#ff8a2a', '#ff4a1e'], FROST = ['#ffffff', '#cdefff', '#8fd4ff'], WELD = ['#ffffff', '#fff2a0', '#ffd23f'];
+const RULE = { ice: '#9fe4ff', train: '#ffcb3d', vents: '#ff7a2a' };
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false; // counts a whole picture, not only its last pass
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog('#000', 40, 95);
   const sky = new THREE.HemisphereLight(); scene.add(sky);
   const sun = new THREE.DirectionalLight('#e6ecff', 1.25); // the lamps on the masts
-  sun.position.set(-6, 28, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 1024); sun.shadow.bias = -0.002; sun.shadow.normalBias = 0.03;
+  sun.position.set(-6, 28, 12); /* turns with the camera, or the wet floor would blind the guest */ sun.castShadow = true; sun.shadow.mapSize.set(2048, 1024); sun.shadow.bias = -0.002; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 18, bottom: -18, near: 2, far: 60 }); scene.add(sun);
-  const post = createPost(renderer), spots = [0, 1].map((i) => { const l = new THREE.PointLight('#fff', 1.1, 22, 1.6); l.position.set(i ? FIELD.x - 1 : 1 - FIELD.x, 3.2, 0); scene.add(l); return l; });
-  let teams = null, place = null, figures = [], suits = null, worn = '', built = ''; // set by setArena
+  const post = createPost(renderer), spots = [0, 1].map(() => { const l = new THREE.PointLight('#fff', 1.1, 22, 1.6); scene.add(l); return l; });
+  const homeSpots = () => spots.forEach((l, i) => l.position.set(i ? FIELD.x - 1 : 1 - FIELD.x, 4.6, 0)); homeSpots();
+  let teams = null, place = null, figures = [], suits = null, built = '', printed = ''; // set by setArena
+  const worn = ['', ''];
   const cam = new THREE.PerspectiveCamera(FOV, 2, 1, 140);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fx = createFx(scene, calm), holo = createHolo(scene), stage = createStage(scene, fx, calm);
 
-  const colorOf = (id) => teams[id < PER_TEAM ? 0 : 1].color;
+  const teamOf = (id) => (id < PER_TEAM ? 0 : 1), colorOf = (id) => teams[teamOf(id)].color;
+  // Builds only the crews whose gear or colours are different from before.
   function dress(gear) {
-    for (const f of figures) { scene.remove(f.body); f.mesh.geometry.dispose(); f.mesh.skeleton.dispose(); }
-    suits?.map.dispose(); suits?.dispose();
-    const kits = Array.from({ length: PLAYERS }, (_, id) => { const side = id < PER_TEAM ? 0 : 1, t = teams[side], p = t.players[id % PER_TEAM], keeper = id % PER_TEAM === 0; return { suit: t.suit, plate: t.plate, neon: keeper ? t.keeper : t.color, skin: p.skin, crest: p.crest, nr: p.nr, keeper, cell: id, gear: gear[side], look: t.look }; });
-    suits = glowing(new THREE.MeshPhongMaterial({ vertexColors: true, map: makeSuitTexture(kits), skinning: true, shininess: 55, specular: 0x55597a }));
-    figures = kits.map((kit) => {
-      const f = makeFigure(kit, suits), body = new THREE.Group();
-      f.mesh.scale.multiplyScalar(BIG); body.add(f.mesh); scene.add(body);
-      return { ...f, body, motion: newMotion(), x: 0, y: 0, z: 0, face: 0, vx: 0, vz: 0, fall: 0, ready: false };
-    });
+    const kits = Array.from({ length: PLAYERS }, (_, id) => { const side = teamOf(id), t = teams[side], p = t.players[id % PER_TEAM], keeper = id % PER_TEAM === 0; return { suit: t.suit, plate: t.plate, neon: keeper ? t.keeper : t.color, skin: p.skin, crest: p.crest, nr: p.nr, keeper, cell: id, gear: gear[side], look: t.look, crew: t.id }; });
+    const paint = JSON.stringify(kits.map((k) => [k.suit, k.neon, k.nr]));
+    if (!suits) suits = suitMaterial(null);
+    if (paint !== printed) { printed = paint; suits.map?.dispose(); suits.map = makeSuitTexture(kits); suits.needsUpdate = true; }
+    const news = [false, false];
+    for (const side of [0, 1]) {
+      const key = JSON.stringify([teams[side], gear[side]]); if (key === worn[side]) continue;
+      worn[side] = key; news[side] = true;
+      for (let id = side * PER_TEAM; id < (side + 1) * PER_TEAM; id++) {
+        const old = figures[id]; if (old) { old.body.parent?.remove(old.body); old.mesh.geometry.dispose(); old.mesh.skeleton.dispose(); }
+        const f = makeFigure(kits[id], suits), body = new THREE.Group(); f.mesh.scale.multiplyScalar(BIG); body.add(f.mesh); scene.add(body);
+        figures[id] = { ...f, body, gear: gear[side] || {}, motion: newMotion(), x: 0, y: 0, z: 0, face: 0, vx: 0, vz: 0, fall: 0, rush: 0, spin: 0, ready: false };
+      }
+    }
+    return news;
   }
 
-  // the ball: a steel shell with a glowing seam
-  const seam = canvasTexture(256, 128, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 128); g.strokeStyle = '#fff'; g.lineWidth = 9; g.beginPath(); for (let i = 0; i <= 64; i++) g.lineTo(i * 4, 64 + Math.sin(i * Math.PI / 8) * 34); g.stroke(); });
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshPhongMaterial({ color: '#c9d2e6', emissiveMap: seam, emissive: '#ffffff', shininess: 90, specular: 0xaaaaaa }));
-  ball.castShadow = true; scene.add(ball);
-  const ghosts = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: linear('#fff0b0'), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }), 9);
-  ghosts.frustumCulled = false; scene.add(ghosts);
-  const path = [], ballAt = new THREE.Vector3(0, 1, 0), lastBall = new THREE.Vector3(0, 1, 0);
-  let ballSize = BALL;
+  // the ball: a steel shell with a glowing seam. As a wrecking ball it gets spikes
+  const seam = canvasTexture(256, 128, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 128); g.strokeStyle = '#fff'; g.lineWidth = 13; g.beginPath(); for (let i = 0; i <= 64; i++) g.lineTo(i * 4, 64 + Math.sin(i * Math.PI / 8) * 34); g.stroke(); });
+  const ballBox = new THREE.Group(), ball = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshPhongMaterial({ color: '#c9d2e6', emissiveMap: seam, emissive: '#ffffff', shininess: 90, specular: 0xaaaaaa }));
+  const mace = new Builder(); mace.ball(0.86, { color: '#6b7186' }, 14, 10);
+  for (let i = 0; i < 16; i++) { const y = 1 - (i + 0.5) / 8, a = i * 2.4, q = Math.sqrt(1 - y * y), e = new THREE.Euler().setFromQuaternion(Q.setFromUnitVectors(UP, D.set(Math.cos(a) * q, y, Math.sin(a) * q))); mace.add(new THREE.ConeGeometry(0.2, 0.55, 5), { color: glow('#ff4a2e', 1.5), at: [D.x * 1.02, D.y * 1.02, D.z * 1.02], rot: [e.x, e.y, e.z] }); }
+  const wreck = new THREE.Mesh(mace.build(), glowing(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80 })));
+  ball.castShadow = wreck.castShadow = true; ballBox.add(ball, wreck); scene.add(ballBox);
+  const path = new Float32Array(PATH * 3), ballAt = new THREE.Vector3(0, 1, 0), lastBall = new THREE.Vector3(0, 1, 0), roll = new THREE.Quaternion(), along = new THREE.Quaternion(), held = new THREE.Vector3();
+  let ballSize = BALL, steps = 0, stretch = 0, trail = 0;
 
-  // whom a person controls: ring on the floor, arrow above the head, bar for the power
-  const marks = [0, 1].map(() => {
-    const color = new THREE.MeshBasicMaterial({ color: '#fff' }), white = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 0.95, 4), white), inner = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 4), color);
-    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.45, 4), color), bar = new THREE.Group();
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.32), new THREE.MeshBasicMaterial({ color: '#1b2350', depthTest: false })), fill = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.2), new THREE.MeshBasicMaterial({ color: '#ffcb3d', depthTest: false }));
-    back.renderOrder = 8; fill.renderOrder = 9; bar.add(back, fill);
-    ring.rotation.x = inner.rotation.x = -Math.PI / 2; ring.position.y = 0.03; inner.position.y = 0.035; arrow.rotation.x = Math.PI;
-    const g = new THREE.Group(); g.add(ring, inner, arrow, bar); scene.add(g);
-    return { g, arrow, bar, fill, color };
-  });
-
-  // armour of every runner, below the feet
-  const lives = Array.from({ length: PLAYERS }, () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.13), new THREE.MeshBasicMaterial()), back = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.22), new THREE.MeshBasicMaterial({ color: '#05050c' })); m.rotation.set(-Math.PI / 2, 0, Math.PI / 2); back.rotation.copy(m.rotation); scene.add(back, m); return { m, back }; });
-
-  // blood stays on the roof until the rain has taken it
-  const stains = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 11).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ color: linear('#6e0610'), shininess: 120, specular: 0x885566, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), STAINS), pools = Array.from({ length: STAINS }, () => ({ size: 0, t: 0, x: 0, z: 0, a: 0 }));
-  stains.frustumCulled = false; stains.receiveShadow = true; scene.add(stains); let nextStain = 0;
-  const stain = (x, z, size) => { if (Math.abs(x) < FIELD.x - 0.3 && Math.abs(z) < FIELD.z - 0.3) pools[nextStain++ % STAINS] = { x, z, size, t: 0, a: Math.random() * 3 }; };
-
-  // the prize in a hologram
-  const bubble = new THREE.Group(), shell = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 0), new THREE.MeshBasicMaterial({ color: linear('#ffab2e'), wireframe: true }));
-  const prize = (fn) => { const b = new Builder(); fn(b); const m = new THREE.Mesh(b.build(), glowing(new THREE.MeshPhongMaterial({ vertexColors: true }))); bubble.add(m); return m; };
-  const prizes = {
-    stim: prize((b) => { b.add(new THREE.CylinderGeometry(0.16, 0.16, 0.6, 8), { color: glow('#4dffb0', 1.3) }); b.add(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 6), { color: '#ffffff', at: [0, -0.45, 0] }); b.box(0.42, 0.07, 0.42, { color: '#dfe6ff', at: [0, 0.36, 0] }); }), // a syringe
-    wreck: prize((b) => { b.ball(0.38, { color: '#59617a' }, 12, 9); for (let i = 0; i < 12; i++) { const y = 1 - (i + 0.5) / 6, a = i * 2.4, q = Math.sqrt(1 - y * y); b.ball(0.1, { color: glow('#ff4a2e', 1.4), at: [Math.cos(a) * q * 0.42, y * 0.42, Math.sin(a) * q * 0.42] }, 6, 5); } }), // a mace
-    oil: prize((b) => { b.add(new THREE.CylinderGeometry(0.3, 0.3, 0.7, 10), { color: '#23283a' }); for (const y of [-0.2, 0.2]) b.add(new THREE.CylinderGeometry(0.315, 0.315, 0.06, 10), { color: glow('#8b5cff', 1.3), at: [0, y, 0] }); }), // a barrel
-  };
-  bubble.add(shell); bubble.visible = false; scene.add(bubble);
-
-  // stars, dust and confetti share one pool
-  const bits = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial(), BITS), pool = Array.from({ length: BITS }, () => ({ life: 0 }));
-  for (let i = 0; i < BITS; i++) { bits.setColorAt(i, C.set('#fff')); bits.setMatrixAt(i, M.makeScale(0, 0, 0)); }
-  bits.frustumCulled = false; scene.add(bits);
-  let cursor = 0, recolor = false;
-  function spark(x, y, z, vx, vy, vz, size, life, color, fall = 9) {
-    const i = cursor++ % BITS; Object.assign(pool[i], { x, y, z, vx, vy, vz, size, life, full: life, fall, spin: Math.random() * 6 });
-    bits.setColorAt(i, linear(color)); recolor = true;
-  }
-  const R = (v) => (Math.random() - 0.5) * 2 * v;
-  const burst = (n, x, y, z, speed, colors, size = 0.13, life = 0.7) => { for (let i = 0; i < n; i++) spark(x, y, z, R(speed), Math.random() * speed, R(speed), size * (0.6 + Math.random() * 0.8), life * (0.6 + Math.random() * 0.6), colors[i % colors.length]); };
-
-  const bleed = (x, z, n, vx = 0, vz = 0) => { if (calm) { stain(x, z, 0.5); return; } for (let i = 0; i < n; i++) spark(x, 1.2, z, R(4) + vx * 0.4, 1.5 + Math.random() * 4.5, R(4) + vz * 0.4, 0.1 + Math.random() * 0.1, 0.9, BLOOD[i % 3], 14); };
-  const ctx = { hasBall: false, defending: false, side: 0, vx: 0, vz: 0, face: 0, seven: false, sitting: false, keeper: false, asks: false, look: 0, lookUp: 0, sees: 0, goals: 0, star: false, joy: 0, tense: false };
-  const look = new THREE.Vector3(); // where the camera looks
-  let W = 1, H = 1, turned = false, shake = 0, hurt = 0, clock = 0, low = false;
+  const bleed = (x, z, n, vx = 0, vz = 0) => { if (calm) { fx.stain(x, z, 0.5); return; } if (fx.low) n >>= 1; for (let i = 0; i < n; i++) fx.spark(x, 1.2, z, R(4) + vx * 0.4, 1.5 + Math.random() * 4.5, R(4) + vz * 0.4, 0.1 + Math.random() * 0.1, 0.9, BLOOD[i % 3], 14); };
+  const ctx = { hasBall: false, defending: false, side: 0, vx: 0, vz: 0, face: 0, seven: false, sitting: false, keeper: false, asks: false, look: 0, lookUp: 0, sees: 0, goals: 0, star: false, joy: 0, tense: false, charge: 0 };
+  const look = new THREE.Vector3(), quiet = {}; // where the camera looks. quiet = the match without its danger, for the champion scene
+  let W = 1, H = 1, turned = false, shake = 0, hurt = 0, clock = 0, low = 0, zoom = 0, punch = 0, ahead = 0, bright = false, calls = 0;
+  const full = [false, false], of = (list, team) => num(list?.[team]) > 0; // timers may be missing in the state
 
   function placePlayers(s, dt) {
+    const icy = s.danger?.kind === 'ice', often = (n) => !calm && dt > 0 && Math.random() < dt * (low ? n / 2 : n);
     s.players.forEach((p, i) => {
       const f = figures[i], jump = !f.ready || Math.hypot(p.x - f.x, p.z - f.z) > 3, k = jump ? 1 : 1 - Math.exp(-dt * 26), ox = f.x, oz = f.z;
       f.x += (p.x - f.x) * k; f.z += (p.z - f.z) * k; f.y += (p.y - f.y) * (jump ? 1 : 1 - Math.exp(-dt * 40));
       const turn = Math.atan2(Math.sin(p.face - f.face), Math.cos(p.face - f.face)); f.face += jump ? turn : turn * (1 - Math.exp(-dt * 16));
-      if (jump) { f.vx = f.vz = 0; f.ready = true; f.motion.fresh = true; } else if (dt > 0) { const q = 1 - Math.exp(-dt * 14); f.vx += ((f.x - ox) / dt - f.vx) * q; f.vz += ((f.z - oz) / dt - f.vz) * q; }
-      const lies = p.down > 0 && !p.ko; f.body.visible = !p.ko && !(p.safe > 0 && !lies && Math.sin(clock * 30) > 0.55 && !calm);
-      const L = lives[i], shown = !p.ko && !p.keeper && s.phase !== 'end'; L.m.visible = L.back.visible = shown; if (shown) { const k = clamp(p.hp / 100, 0.02, 1); const back = turned ? 1.05 : -1.05; L.back.position.set(f.x + back, 0.05, f.z); L.m.position.set(f.x + back, 0.06, f.z - (1 - k) * 0.55 * (turned ? -1 : 1)); L.m.scale.x = k; }
+      if (jump) { f.vx = f.vz = f.rush = 0; f.ready = true; f.motion.fresh = true; } else if (dt > 0) { const q = 1 - Math.exp(-dt * 14); f.vx += ((f.x - ox) / dt - f.vx) * q; f.vz += ((f.z - oz) / dt - f.vz) * q; }
+      const lies = p.down > 0 && !p.ko, color = colorOf(i), v = Math.hypot(f.vx, f.vz);
+      f.body.visible = !p.ko && !(p.safe > 0 && !lies && Math.sin(clock * 30) > 0.55 && !calm);
       if (p.ko) { f.ready = false; f.body.position.set(0, -50, 0); return; }
       f.fall += ((lies ? clamp(p.down / 0.3, 0, 1) : 0) - f.fall) * (1 - Math.exp(-dt * 16));
-      const b = s.ball, bx = b.x - f.x, bz = b.z - f.z, away = Math.atan2(bx, bz) - f.face;
+      const b = s.ball, mine = b.owner === i, bx = b.x - f.x, bz = b.z - f.z, away = Math.atan2(bx, bz) - f.face, charge = mine ? num(s.charge[p.team]) : 0;
       Object.assign(ctx, {
-        hasBall: b.owner === i, keeper: p.keeper, defending: s.phase === 'play' && b.team !== null && b.team !== p.team, star: s.phase === 'goal', joy: p.anim === 'cheer' ? 1 : p.anim === 'sad' ? -1 : 0, goals: s.score[0] + s.score[1],
+        hasBall: mine, keeper: p.keeper, defending: s.phase === 'play' && b.team !== null && b.team !== p.team, star: s.phase === 'goal', joy: p.anim === 'cheer' ? 1 : p.anim === 'sad' ? -1 : 0, goals: s.score[0] + s.score[1], charge,
         side: Math.sign(p.side || 0) * -Math.sign(Math.sin(f.face) || 1) || 0, look: Math.atan2(Math.sin(away), Math.cos(away)), lookUp: Math.atan2(b.y - f.y - 1.6, Math.max(0.5, Math.hypot(bx, bz))), sees: lies ? 0 : 1, vx: lies ? 0 : f.vx / BIG, vz: lies ? 0 : f.vz / BIG, face: f.face,
       });
       if (p.anim === 'save') f.motion.saveHigh = clamp(b.y / 2, 0, 1);
       if (p.anim === 'dribble') f.motion.dribble = (f.motion.dribble + dt * 2.3) % 1;
-      animate(f, f.motion, { ...p, team: 0, y: f.y, speed: Math.hypot(f.vx, f.vz) / BIG }, ctx, dt);
+      animate(f, f.motion, { ...p, team: 0, y: f.y, speed: v / BIG }, ctx, dt);
       if (f.fall > 0.02) { // flat on the back, the legs kick in the air
         const t = p.animT * 14;
         f.bones[B.legR].rotation.x += (-1.1 + Math.sin(t) * 0.35) * f.fall; f.bones[B.legL].rotation.x += (-1.1 - Math.sin(t) * 0.35) * f.fall;
       }
+      if (!calm) { f.spin += dt * (4 + charge * 30 + (p.anim === 'shoot' || p.anim === 'jumpshot' ? 30 : 0)); f.bones[B.spin].rotation.y = f.spin; }
+      const dashing = p.dash > 0; f.rush = dashing ? 1 : Math.max(0, f.rush - dt * 5);
       f.body.position.set(f.x, f.y + f.fall * (0.22 + Math.abs(Math.sin(p.animT * 7)) * 0.35 * clamp(p.down, 0, 1)), f.z);
-      f.body.rotation.set(0, f.face, 0); f.mesh.rotation.x = -1.4 * f.fall;
+      f.body.rotation.set(0, f.face, 0); f.mesh.rotation.x = -1.4 * f.fall - (lies && !calm ? smooth(0.1, 0.8, f.y) * p.animT * 9 : 0); // whoever is thrown up turns over in the air
+      f.body.scale.set(1 - f.rush * 0.06, 1 - f.rush * 0.08, 1 + f.rush * 0.16);
       f.body.updateMatrixWorld(true);
+
+      // ---- shadow and armour on the floor ----
+      const high = clamp(f.y / 2.5, 0, 0.7), wide = (lies ? 1.15 : 0.72) * (1 + high * 0.6); fx.flat(SHADE, f.x, f.z, wide, '#000000', (low ? 0.75 : 0.42) * (1 - high), 0, 0, wide, 0.021);
+      if (!p.keeper && s.phase !== 'end') { const max = num(p.max, 100) || 100, u = clamp(p.hp / max, 0, 1); fx.flat(BAR, f.x + (turned ? 1.05 : -1.05), f.z, 0.62 * Math.sqrt(max / 100), u < 0.35 ? '#ff3b30' : color, u > 0.99 ? 0.4 : 1, Math.max(0.03, u), turned ? -Math.PI / 2 : Math.PI / 2, 0.115, 0.05); }
+
+      // ---- what the crew has got ----
+      const T = p.team;
+      if (of(s.rabatz, T)) { fx.flat(DISC, f.x, f.z, 1.7, color, 0.75); if (!p.keeper && !calm) fx.line(STREAK, f.x - f.vx * 0.22, 1.1, f.z - f.vz * 0.22, f.vx * 0.22, 0, f.vz * 0.22, 0.62, color, clamp(v / 9, 0, 0.55)); }
+      if (of(s.stim, T) && !p.keeper) { fx.flat(DISC, f.x, f.z, 1.05, '#4dffb0', 0.5); if (v > 3 && !calm) for (const y of [0.5, 1.3]) fx.line(STREAK, f.x - f.vx * 0.2, y, f.z - f.vz * 0.2, f.vx * 0.2, 0, f.vz * 0.2, 0.16, '#4dffb0', 0.7); }
+      if (of(s.oil, T) && !p.keeper) { fx.flat(SHADE, f.x, f.z, 1.05, '#000000', 0.9, 0, 0, 0.9, 0.026); fx.flat(RING, f.x, f.z, 1.05, '#8b5cff', 0.75, 0.2, 0, 0.9); }
+      if (of(s.over, T) && !p.keeper) { fx.flat(DISC, f.x, f.z, 1, '#ff9a1f', 0.55); fx.flat(DASH, f.x, f.z, 0.85, '#ff9a1f', 0.7, calm ? 0 : clock * 1.5); if (often(7)) fx.spark(f.x + R(0.3), 1.6, f.z + R(0.3), R(1), 2.4, R(1), 0.08, 0.4, EMBER[i % 3], 2); }
+      if (of(s.magnet, T) && !p.keeper) { const u = calm ? 0.3 : (clock * 1.4 + i * 0.17) % 1; fx.flat(RING, f.x, f.z, 1.9 - u * 1.3, i % 2 ? '#ff3a58' : '#3f7dff', 0.35 + u * 0.55, 0.16); }
+      if (of(s.jam, T) && p.keeper) { // the slow keeper sits in a cloud of noise
+        fx.flat(DISC, f.x, f.z, 1.9, '#ff5cc8', 0.6); for (const q of [0, 1]) fx.face(DASH, f.x, f.y + 1.3, f.z, 1.25 + q * 0.4, '#ff5cc8', 0.8 - q * 0.3, calm ? q * 0.5 : clock * (q ? -0.5 : 0.8), 1.25 + q * 0.4);
+        if (often(20)) fx.spark(f.x + R(0.8), 0.4 + Math.random() * 2, f.z + R(0.8), 0, 0, 0, 0.09, 0.14, Math.random() < 0.5 ? '#ffffff' : '#ff5cc8', 0);
+      }
       if (calm || dt <= 0) return;
-      if (lies && Math.random() < dt * 14) spark(f.x + R(0.5), 0.4, f.z + R(0.5), R(2), 2.5, R(2), 0.07, 0.35, '#ffd27a', 9);
-      if (s.rabatz[p.team] > 0 && Math.random() < dt * 16) spark(f.x + R(0.4), 0.2 + Math.random(), f.z + R(0.4), R(0.6), 2.5, R(0.6), 0.14, 0.5, Math.random() < 0.5 ? '#ffffff' : colorOf(i), 0);
-      if (s.stim[p.team] > 0 && Math.random() < dt * 9) spark(f.x, 0.15, f.z, R(0.5), 0.7, R(0.5), 0.1, 0.4, '#4dffb0', 0);
-      if (s.oil[p.team] > 0 && Math.random() < dt * 9) spark(f.x + R(0.3), 0.1, f.z + R(0.3), R(0.4), 1, R(0.4), 0.12, 0.5, '#1a1030', 0);
+
+      // ---- movement ----
+      if (f.rush > 0) { const l = 0.24 * f.rush; for (const y of [0.35, 0.95, 1.6]) fx.line(STREAK, f.x - f.vx * l, y, f.z - f.vz * l, f.vx * l, 0, f.vz * l, y === 0.95 ? 0.55 : 0.3, y === 0.95 ? color : '#ffffff', 0.5 * f.rush); }
+      if (f.gear.boots === 'sprinter' && v > 3) { const l = 0.05 + v * 0.013; fx.line(STREAK, f.x - f.vx * l, 0.2, f.z - f.vz * l, f.vx * l, 0.05, f.vz * l, 0.2, '#ffb347', 0.9); }
+      const hard = Math.hypot(f.motion.push, f.motion.pull), feet = f.y < 0.1 && !lies;
+      if (icy && feet && v > 2 && onIce(f.x, f.z)) { if (often(10 + hard * 9)) fx.spark(f.x + R(0.25), 0.1, f.z + R(0.25), f.vx * 0.4 + R(1.6), 1 + Math.random() * 1.8, f.vz * 0.4 + R(1.6), 0.07, 0.45, FROST[i % 3], 9); } else if (feet && v > 2.5 && hard > 2.6 && often(26)) fx.spark(f.x + R(0.2), 0.12, f.z + R(0.2), f.vx * 0.25 + R(0.6), 0.7 + Math.random() * 0.6, f.vz * 0.25 + R(0.6), 0.11, 0.35, '#6d7390', 1);
+      if (dashing && often(40)) fx.spark(f.x + R(0.2), 0.12, f.z + R(0.2), -f.vx * 0.15 + R(1), 1 + Math.random(), -f.vz * 0.15 + R(1), 0.12, 0.35, '#8a90ad', 2);
+      if (lies && f.y > 0.3 && often(30)) fx.spark(f.x + R(0.4), f.y + 0.4, f.z + R(0.4), R(1), -1, R(1), 0.13, 0.5, EMBER[i % 3], 0);
+      if (lies && often(12)) fx.spark(f.x + R(0.5), 0.4, f.z + R(0.5), R(2), 2.5, R(2), 0.07, 0.35, '#ffd27a', 9);
+      if (of(s.rabatz, T) && often(16)) fx.spark(f.x + R(0.4), 0.2 + Math.random(), f.z + R(0.4), R(0.6), 2.5, R(0.6), 0.14, 0.5, Math.random() < 0.5 ? '#ffffff' : color, 0);
     });
   }
 
   function placeBall(s, dt) {
-    const b = s.ball, f = b.owner === null ? null : figures[b.owner], want = P;
-    ballSize += ((s.wreck > 0 ? 0.55 : BALL) - ballSize) * (1 - Math.exp(-dt * 10));
+    const b = s.ball, f = b.owner === null ? null : figures[b.owner], p = f && s.players[b.owner], want = P, big = s.wreck > 0, charge = f ? num(s.charge[p.team]) : 0;
+    ballSize += ((big ? WRECK : BALL) - ballSize) * (1 - Math.exp(-dt * 10));
     if (f) {
       f.bones[B.foreR].localToWorld(want.copy(HAND));
-      if (s.players[b.owner].anim === 'dribble') { const u = Math.abs(2 * f.motion.dribble - 1), a = Math.sin(f.face), c = Math.cos(f.face), top = Math.max(0.8, want.y); want.set(f.x + a * 0.6 - c * 0.45, ballSize + (top - ballSize) * u ** 0.75, f.z + c * 0.6 + a * 0.45); }
+      if (p.anim === 'dribble' && !(charge > 0)) { const u = Math.abs(2 * f.motion.dribble - 1), a = Math.sin(f.face), c = Math.cos(f.face), top = Math.max(0.8, want.y); want.set(f.x + a * 0.6 - c * 0.45, ballSize + (top - ballSize) * u ** 0.75, f.z + c * 0.6 + a * 0.45); }
     } else want.set(b.x, Math.max(ballSize, b.y), b.z);
     const jump = want.distanceTo(ballAt) > 3.5; ballAt.lerp(want, jump || dt <= 0 ? 1 : 1 - Math.exp(-dt * 45));
-    ball.position.copy(ballAt); ball.scale.setScalar(ballSize);
-    ball.rotation.x += (ballAt.z - lastBall.z) / ballSize; ball.rotation.z -= (ballAt.x - lastBall.x) / ballSize;
-    const heat = f && !s.players[b.owner].keeper ? clamp((s.players[b.owner].hold - HOT * 0.45) / (HOT * 0.55), 0, 1) : 0;
-    const own = b.team === null ? C.set('#ffffff') : C.copy(linear(teams[b.team].color)); ball.material.emissive.copy(own).multiplyScalar(1.4 * (1 - heat)).add(C.setRGB(heat * (1.5 + 0.5 * Math.sin(clock * 16)), heat * 0.15, 0)); ball.material.color.set(s.wreck > 0 ? '#ff5a3a' : '#c9d2e6');
-    ghosts.material.color.copy(linear(b.team === null ? '#ffffff' : teams[b.team].color));
-    if (heat > 0.3 && !calm && Math.random() < dt * 30) spark(ballAt.x, ballAt.y + 0.2, ballAt.z, R(0.4), 1.6, R(0.4), 0.12, 0.45, '#ff8a2a', -1);
-    const quick = !f && Math.hypot(b.vx, b.vz) > 11;
-    if (dt > 0) { path.unshift(ballAt.clone()); path.length = Math.min(path.length, 10); if (jump) path.length = 1; }
-    for (let i = 0; i < 9; i++) { const q = path[i + 1], k = quick && q ? ballSize * (1 - (i + 1) / 11) : 0; ghosts.setMatrixAt(i, M.compose(q || ballAt, Q.identity(), S.set(k, k, k))); }
-    ghosts.instanceMatrix.needsUpdate = true; lastBall.copy(ballAt);
+    const speed = Math.hypot(b.vx, b.vz), shot = b.mode === 'shot', hard = shot ? clamp(num(b.power, clamp((speed - 20) / 14, 0, 1)), 0, 1) : 0, quick = !f && speed > 11;
+    // it rolls the way it moves, and a fast throw is a long one
+    D.set(ballAt.z - lastBall.z, 0, lastBall.x - ballAt.x); const way = D.length(); if (way > 1e-4 && !jump) roll.premultiply(Q.setFromAxisAngle(D.multiplyScalar(1 / way), way / ballSize)).normalize();
+    stretch += ((quick && !calm ? clamp((speed - 14) / 26, 0, 1) * (0.35 + hard * 0.45) : 0) - stretch) * (1 - Math.exp(-dt * 18));
+    if (quick) { D.set(b.vx, num(b.vy) * 0.5, b.vz).normalize(); along.setFromUnitVectors(UP, D); }
+    const solid = big ? wreck : ball; ball.visible = !big; wreck.visible = big; ballBox.position.copy(ballAt); ballBox.quaternion.copy(along); ballBox.scale.set(ballSize * (1 - stretch * 0.25), ballSize * (1 + stretch), ballSize * (1 - stretch * 0.25)); solid.quaternion.copy(along).invert().multiply(roll);
+    const heat = f && !p.keeper && !of(s.over, p.team) ? clamp((p.hold - HOT * 0.45) / (HOT * 0.55), 0, 1) : 0, tone = big ? '#ff4a2e' : b.team === null ? '#ffffff' : teams[b.team].color;
+    ball.material.emissive.copy(linear(b.team === null ? '#ffffff' : tone)).multiplyScalar(1.6 * (1 - heat)).add(C.setRGB(heat * (1.5 + (calm ? 0 : 0.5 * Math.sin(clock * 16))), heat * 0.15, 0));
+    if (heat > 0.3 && !calm && Math.random() < dt * 30) fx.spark(ballAt.x, ballAt.y + 0.2, ballAt.z, R(0.4), 1.6, R(0.4), 0.12, 0.45, '#ff8a2a', -1);
+
+    // light around it and its shadow, so nobody loses it
+    fx.face(DISC, ballAt.x, ballAt.y, ballAt.z, ballSize * 3.4, tone, 0.6 + hard * 0.4); const up = clamp(ballAt.y / 5, 0, 1); fx.flat(SHADE, ballAt.x, ballAt.z, ballSize * (1.3 + up), '#000000', f ? 0.3 : 0.8 - up * 0.4, 0, 0, ballSize * (1.3 + up), 0.024);
+    if (!f && ballAt.y > 1) fx.flat(RING, ballAt.x, ballAt.z, ballSize * 1.7, tone, 0.45, 0.25);
+    if (heat > 0.2) fx.face(DISC, ballAt.x, ballAt.y, ballAt.z, 0.7 + heat * 0.8, '#ff5a1e', heat);
+    if (!f && b.team !== null && of(s.magnet, b.team) || !f && b.mode === 'loose' && (of(s.magnet, 0) || of(s.magnet, 1))) for (const q of [0, 1]) { const u = calm ? 0.3 + q * 0.4 : (clock * 1.8 + q * 0.5) % 1; fx.face(RING, ballAt.x, ballAt.y, ballAt.z, 0.4 + (1 - u) * 1.3, q ? '#ff3a58' : '#3f7dff', 0.3 + u * 0.6, 0.2); }
+
+    // charging: light gathers in the hand and an arc closes on the floor
+    if (charge > 0.02) {
+      const team = p.team, most = charge > 0.97; held.copy(ballAt);
+      fx.face(DISC, held.x, held.y, held.z, 0.6 + charge * 0.55, tone, 0.45 + charge * 0.3); fx.flat(ARC, f.x, f.z, 1.3, most ? '#ff5a4a' : '#ffcb3d', 1, charge, turned ? -Math.PI / 2 : Math.PI / 2);
+      if (!calm) { const u = 1 - (clock * 2.6) % 1; fx.face(RING, held.x, held.y, held.z, 0.35 + u * 1.1, tone, (1 - u) * charge, 0.2); if (Math.random() < dt * 40 * charge) { const a = Math.random() * 6.3; fx.spark(held.x + Math.cos(a) * 0.9, held.y + R(0.6), held.z + Math.sin(a) * 0.9, -Math.cos(a) * 4, 0, -Math.sin(a) * 4, 0.08, 0.2, most ? '#ffffff' : tone, 0); } }
+      if (most && !full[team]) { full[team] = true; fx.burst(14, held.x, held.y, held.z, 5, ['#ffffff', tone], 0.08, 0.35); fx.wave(held.x, held.z, 1.4, 0.3, '#ffffff', { y: held.y, value: 0.3 }); }
+    }
+    for (const team of [0, 1]) if (!(num(s.charge[team]) > 0.97)) full[team] = false;
+
+    if (dt > 0) { if (jump) steps = 0; path.copyWithin(3, 0, PATH * 3 - 3); path[0] = ballAt.x; path[1] = ballAt.y; path[2] = ballAt.z; steps = Math.min(PATH, steps + 1); }
+    trail += ((quick ? 0.45 + hard * 0.55 : 0) - trail) * (1 - Math.exp(-dt * (quick ? 30 : 9)));
+    if (trail > 0.03) for (let i = 0; i + 1 < steps; i++) { const o = i * 3, u = 1 - i / PATH; fx.line(STREAK, path[o + 3], path[o + 4], path[o + 5], (path[o] - path[o + 3]) * 1.25, (path[o + 1] - path[o + 4]) * 1.25, (path[o + 2] - path[o + 5]) * 1.25, ballSize * (0.5 + hard * 0.75) * u, hard > 0.7 && i < 4 ? '#ffffff' : tone, trail * u); }
+    if (hard > 0.6 && !calm && Math.random() < dt * 50) fx.spark(ballAt.x, ballAt.y, ballAt.z, R(1.5), R(1.5), R(1.5), 0.09, 0.4, hard > 0.9 ? '#ffffff' : tone, 2);
+    lastBall.copy(ballAt);
+  }
+
+  // Whom a person controls: a diamond on the floor, an arrow above the head, a bar for the power.
+  function placeMarks(s, humans) {
+    for (const team of [0, 1]) {
+      if (!humans[team] || s.phase === 'end' || s.phase === 'goal') continue;
+      const f = figures[s.controlled[team]], c = num(s.charge[team]), color = teams[team].color; if (!f) continue;
+      fx.flat(DIAMOND, f.x, f.z, 1.08, color, 1);
+      if (c > 0.02) fx.face(BAR, f.x, f.y + 3.35, f.z, 0.95, c > 0.95 ? '#ff5a4a' : '#ffcb3d', 1, c, 0.18, true);
+      else fx.face(ARROW, f.x, f.y + 3.1 + (calm ? 0 : Math.sin(clock * 6) * 0.1), f.z, 0.34, color, 1, 0, 0.3, true);
+    }
   }
 
   // The camera stands behind the own team: up on the screen is the way to the other goal.
   function placeCamera(s, dt) {
-    const aspect = W / H, way = turned ? -1 : 1, seen = aspect < 0.8 ? 14.5 : Math.min(34, 21 * aspect), d = seen / 2 / (Math.tan(FOV * Math.PI / 360) * aspect);
-    const free = Math.max(0, FIELD.z + 1.6 - seen / 2), k = dt > 0 ? 1 - Math.exp(-dt * 4) : 1, high = 0.83, back = Math.sqrt(1 - high * high);
-    // looks a little ahead of the ball, but never far behind the goals
-    look.x += (clamp(ballAt.x + way * 2, 9 - FIELD.x, FIELD.x - 9) - look.x) * k; look.z += (clamp(ballAt.z * 0.85, -free, free) - look.z) * k;
+    const aspect = W / H, way = turned ? -1 : 1, me = turned ? 1 : 0, b = s.ball, k = dt > 0 ? 1 - Math.exp(-dt * 4) : 1, slow = dt > 0 ? 1 - Math.exp(-dt * 2) : 1;
+    // comes closer when somebody aims at a goal, and right after a goal
+    const p = b.owner === null ? null : s.players[b.owner], goalX = p ? (p.team === 0 ? 1 : -1) * FIELD.x : 0, near = p ? 1 - smooth(8, 17, Math.hypot(goalX - ballAt.x, ballAt.z)) : 0;
+    const aims = p && (num(s.charge[p.team]) > 0.05 || p.anim === 'jumpshot' || p.anim === 'shoot') ? 0.45 + near * 0.55 : near * 0.35; zoom += ((calm ? 0 : aims) - zoom) * slow; punch = Math.max(0, punch - dt * 0.75);
+    const seen = (aspect < 0.8 ? 14.5 : Math.min(34, 21 * aspect)) * (1 - zoom * 0.1 - smooth(0, 1, punch) * 0.17), d = seen / 2 / (Math.tan(FOV * Math.PI / 360) * aspect);
+    const free = Math.max(0, FIELD.z + 1.6 - seen / 2), high = 0.83, back = Math.sqrt(1 - high * high);
+    // looks ahead in the direction of the attack, but never far behind the goals
+    ahead += ((b.team === null ? way * 2 : b.team === me ? way * 3.4 : way * 0.8) - ahead) * slow;
+    look.x += (clamp(ballAt.x + ahead, 9 - FIELD.x, FIELD.x - 9) - look.x) * k; look.z += (clamp(ballAt.z * 0.85, -free, free) - look.z) * k;
+    if (s.danger?.kind === 'train' && s.danger.phase === 'on' && !calm) shake = Math.max(shake, 0.55); // the whole place shakes
     shake = Math.max(0, shake - dt * 2.4); hurt = Math.max(0, hurt - dt * 2.5);
     const e = shake * shake * 0.4;
-    cam.position.set(look.x - way * d * back + Math.sin(clock * 71) * e, d * high, look.z + Math.cos(clock * 83) * e); cam.lookAt(look.x, 0.4, look.z);
+    cam.position.set(look.x - way * d * back + Math.sin(clock * 71) * e, d * high, look.z + Math.cos(clock * 83) * e); cam.lookAt(look.x, 0.4, look.z); if (e > 0) cam.rotateZ(Math.sin(clock * 47) * e * 0.035);
+  }
+
+  function pose(f, x, y, z, face, p, c, dt) { // for the stage
+    f.body.visible = true; f.ready = false; f.fall = f.rush = 0; animate(f, f.motion, p, c, dt); if (!calm) f.bones[B.spin].rotation.y = f.spin += dt * 5;
+    f.body.position.set(x, y, z); f.body.rotation.set(0, face, 0); f.mesh.rotation.x = 0; f.body.scale.set(1, 1, 1);
+  }
+  // The camera of the champion scene is close and low, so it needs less light than a match.
+  function lamps(k) { if (built) { const T = LOOKS[JSON.parse(built)[0]].theme; sky.intensity = T.hemi[2] * k; sun.intensity = T.sun[1] * k; } }
+  // Puts everybody where the scene of now needs them.
+  function seat() {
+    const gear = stage.name === 'gear', close = gear ? stage.studio : scene; figures.forEach((f, i) => { const to = gear && i === 1 ? stage.studio : scene; if (f.body.parent !== to) to.add(f.body); f.motion.fresh = true; f.ready = false; f.body.scale.set(1, 1, 1); });
+    lamps(stage.name === 'champion' ? 0.55 : 1); fx.move(close); ballBox.visible = !stage.name; if (stage.name) holo.update(null); if (stage.name !== 'champion') homeSpots();
   }
 
   const view = {
     calm,
     // options: turned = seen from behind team 1, so that this team also plays upwards. humans = who has a marker
     render(s, dt, { humans = [true, false] } = {}) {
-      dt = clamp(num(dt), 0, 0.1); clock += dt;
-      placePlayers(s, dt); placeBall(s, dt); placeCamera(s, dt); place.update(dt, { calm, low, state: s });
-      marks.forEach((m, team) => {
-        const f = figures[s.controlled[team]], on = humans[team] && s.phase !== 'end' && s.phase !== 'goal';
-        m.g.visible = on; if (!on) return;
-        m.g.position.set(f.x, 0, f.z); m.arrow.position.y = f.y + 2.75 + Math.sin(clock * 6) * 0.1; m.arrow.rotation.y = clock * 2;
-        m.bar.visible = s.charge[team] > 0.02; m.bar.position.set(0, f.y + 3.3, 0); m.bar.quaternion.copy(cam.quaternion);
-        m.arrow.visible = !m.bar.visible;
-        const c = clamp(s.charge[team], 0.01, 1); m.fill.scale.x = c; m.fill.position.x = -0.78 * (1 - c); m.fill.material.color.set(c > 0.95 ? '#ff5a4a' : '#ffcb3d');
-      });
-      bubble.visible = !!s.item;
-      if (s.item) { const k = Math.min(1, s.item.t * 3); bubble.position.set(s.item.x, 1.05 + Math.sin(clock * 3) * 0.12, s.item.z); bubble.scale.setScalar(k); for (const [n, m] of Object.entries(prizes)) { m.visible = n === s.item.kind; m.rotation.y = clock * 1.6; } }
-      for (let i = 0; i < BITS; i++) {
-        const q = pool[i]; if (q.life <= 0) continue;
-        q.life -= dt; q.vy -= q.fall * dt; q.x += q.vx * dt; q.y = Math.max(0.05, q.y + q.vy * dt); q.z += q.vz * dt;
-        const k = q.life > 0 ? q.size * Math.min(1, q.life / q.full * 2) : 0;
-        bits.setMatrixAt(i, M.compose(P.set(q.x, q.y, q.z), Q.setFromEuler(E.set(q.spin + clock * 5, q.spin, clock * 4)), S.set(k, k * 1.4, k * 0.5)));
+      dt = clamp(num(dt), 0, 0.1); clock += dt; fx.begin(); renderer.info.reset();
+      if (stage.name) {
+        if (stage.name === 'champion') { for (let i = PER_TEAM; i < PLAYERS; i++) figures[i].body.visible = false; place.update(dt, { calm, low: low > 0, state: Object.assign(quiet, s, { danger: null }) }); }
+        stage.update(dt, figures, pose, place); stage.camera(cam, W, H, spots);
+      } else if (s) {
+        placePlayers(s, dt); placeBall(s, dt); placeMarks(s, humans); placeCamera(s, dt); place.update(dt, { calm, low: low > 0, state: s }); holo.update(s.item, clock, fx, calm, turned ? -1 : 1);
+        spots.forEach((l, i) => { l.intensity = 0.65 + (of(s.rabatz, i) ? 0.9 : 0); });
       }
-      bits.instanceMatrix.needsUpdate = true; if (recolor) { bits.instanceColor.needsUpdate = true; recolor = false; }
-      for (let i = 0; i < STAINS; i++) { const q = pools[i]; q.t += dt; const k = q.size * Math.min(1, 0.3 + q.t * 2.5) * clamp((30 - q.t) / 8, 0, 1); stains.setMatrixAt(i, M.compose(P.set(q.x, 0.012 + i * 0.0002, q.z), Q.setFromAxisAngle(UP, q.a), S.set(k, 1, k * 0.72))); }
-      stains.instanceMatrix.needsUpdate = true;
-      spots.forEach((l, i) => { l.intensity = 1.1 + (s.rabatz[i] > 0 ? 0.9 : 0); });
-      if (post.able && !low) post.render(scene, cam, calm ? 0 : hurt); else renderer.render(scene, cam);
+      fx.end(dt);
+      const world = stage.name === 'gear' ? stage.studio : scene;
+      if (post.able && low < 2) post.render(world, cam, calm || stage.name ? 0 : hurt, stage.name ? 0.4 : 1); else renderer.render(world, cam);
+      calls = renderer.info.render.calls;
     },
     event(e) {
-      place.event(e);
+      place.event(e); if (stage.name) return;
       const hit = (v) => { if (!calm) shake = Math.max(shake, v); };
-      const f = figures[Number.isInteger(e.player) && e.player >= 0 && e.player < PLAYERS ? e.player : 0], neon = teams[e.team === 1 ? 1 : 0].color;
-      if (e.type === 'slam') { bleed(f.x, f.z, 12); stain(f.x + R(0.6), f.z + R(0.6), 0.25 + Math.random() * 0.25); burst(8, f.x, 1.3, f.z, 6, ['#ffffff', colorOf(e.player)], 0.09, 0.4); hit(0.6); place.cheer(0.4); }
-      if (e.type === 'smash') { bleed(num(e.x), num(e.z), 20); stain(f.x, f.z, 0.5); burst(10, num(e.x), num(e.y, 1), num(e.z), 7, ['#ffffff', '#ffab2e'], 0.1, 0.5); hit(0.8); hurt = 1; place.cheer(0.7); }
+      const id = Number.isInteger(e.player) && e.player >= 0 && e.player < PLAYERS ? e.player : 0, f = figures[id], color = colorOf(id), neon = teams[e.team === 1 ? 1 : 0].color, x = num(e.x), z = num(e.z);
+      if (e.type === 'slam') { bleed(f.x, f.z, 12); fx.stain(f.x + R(0.6), f.z + R(0.6), 0.25 + Math.random() * 0.25); fx.burst(10, f.x, 1.3, f.z, 7, ['#ffffff', color], 0.09, 0.4); fx.wave(f.x, f.z, 2.3, 0.35, '#ffffff', { alpha: 0.6, value: 0.25 }); fx.wave(f.x, f.z, 1.3, 0.16, '#ffffff', { y: 1.2, kind: DISC, from: 0.8 }); fx.plates(2, f.x, f.z, 0, 0, teams[teamOf(id)].plate, 3); hit(0.62); place.cheer(0.4); }
+      if (e.type === 'smash') { bleed(x, z, 20); fx.stain(f.x, f.z, 0.5); fx.burst(16, x, num(e.y, 1), z, 9, ['#ffffff', '#ffab2e'], 0.1, 0.5); fx.wave(x, z, 3, 0.45, '#ffab2e', { value: 0.28 }); fx.wave(x, z, 2, 0.3, '#ffffff', { y: num(e.y, 1), value: 0.25 }); fx.wave(x, z, 1.8, 0.16, '#ffffff', { y: num(e.y, 1), kind: DISC, from: 1 }); fx.plates(3, x, z, 0, 0, teams[teamOf(id)].plate, 4); hit(0.85); hurt = 1; place.cheer(0.7); }
       if (e.type === 'ko') { // the clone comes apart
-        const x = num(e.x), z = num(e.z), vx = num(e.vx), vz = num(e.vz); bleed(x, z, 46, vx, vz); for (let i = 0; i < 6; i++) stain(x + R(1.1), z + R(1.1), 0.35 + Math.random() * 0.55);
-        if (!calm) for (let i = 0; i < 22; i++) spark(x + R(0.3), 0.5 + Math.random() * 1.1, z + R(0.3), R(5) + vx * 0.5, 3 + Math.random() * 6, R(5) + vz * 0.5, 0.16 + Math.random() * 0.14, 2.4, i % 4 ? '#5a6280' : colorOf(e.player), 12);
-        hit(1); hurt = 1; place.cheer(1.3);
+        const vx = num(e.vx), vz = num(e.vz), train = e.by === 'train', vent = e.by === 'vent'; bleed(x, z, 40, vx, vz); for (let i = 0; i < 6; i++) fx.stain(x + R(1.1), z + R(1.1), 0.35 + Math.random() * 0.55);
+        fx.plates(train ? 14 : 10, x, z, vx, vz, teams[teamOf(id)].plate, train ? 9 : 5); fx.burst(16, x, 1.1, z, 8, vent ? EMBER : ['#ffffff', color, '#ffd27a'], 0.1, 0.6);
+        fx.wave(x, z, 3.6, 0.5, color, { value: 0.4 }); fx.wave(x, z, 2.4, 0.2, vent ? '#ff8a2a' : '#ffffff', { y: 1.2, kind: DISC, from: 1 }); hit(train ? 1.2 : 1); hurt = 1; place.cheer(1.3);
       }
-      if (e.type === 'printed') { f.ready = false; for (let i = 0; i < 24; i++) spark(num(e.x) + Math.cos(i) * 0.6, i * 0.09, num(e.z) + Math.sin(i) * 0.6, 0, 1.5, 0, 0.09, 0.7, colorOf(e.player), 0); }
-      if (e.type === 'shock') { place.hit(num(e.x), num(e.z)); burst(26, num(e.x), 1, num(e.z), 6, ['#c9b5ff', '#8b5cff', '#ffffff'], 0.09, 0.5); hit(0.6); }
-      if (e.type === 'wall') { place.hit(num(e.x), num(e.z)); burst(5, num(e.x), 0.8, num(e.z), 3, ['#8b5cff', '#ffffff'], 0.07, 0.35); }
-      if (e.type === 'post') { place.hit(num(e.x), num(e.z)); burst(12, num(e.x), 1.2, num(e.z), 5, ['#ffd27a'], 0.08, 0.4); hit(0.4); }
-      if (e.type === 'coil') { place.coil(e.coil); burst(24, ballAt.x, 1.5, ballAt.z, 5, [neon, '#ffab2e', '#ffffff'], 0.1); hit(0.3); place.cheer(0.5); }
-      if (e.type === 'save' || e.type === 'block') { burst(12, num(e.x), num(e.y), num(e.z), 5, ['#ffffff', '#bfe9ff'], 0.09); hit(0.35); place.cheer(0.4); }
-      if (e.type === 'item') burst(18, num(e.x), 1.1, num(e.z), 4, ['#ffab2e', '#ffffff'], 0.1);
-      if (e.type === 'rabatz') { place.cheer(1); figures.forEach((q, i) => { if ((i < PER_TEAM ? 0 : 1) === e.team) burst(12, q.x, 1, q.z, 5, [neon, '#ffffff']); }); }
-      if (e.type === 'goal') { place.cheer(1.6); hit(0.8); const x = (e.team === 0 ? 1 : -1) * (FIELD.x - 1); for (let i = 0; i < (calm ? 0 : 90); i++) spark(x + R(1.5), 1.5 + Math.random() * 2, R(3), R(6) - Math.sign(x) * 3, 3 + Math.random() * 7, R(6), 0.17, 2.2, [neon, '#ffffff', neon, '#ffab2e'][i % 4], 6); }
+      if (e.type === 'printed') { f.ready = false; fx.wave(x, z, 1.4, 0.7, color, { value: 0.25 }); for (let i = 0; i < (calm ? 0 : 24); i++) fx.spark(x + Math.cos(i) * 0.6, i * 0.09, z + Math.sin(i) * 0.6, 0, 1.5, 0, 0.09, 0.7, color, 0); }
+      if (e.type === 'shot') { const power = num(e.power); if (power > 0.6) { fx.wave(ballAt.x, ballAt.z, 1 + power, 0.28, '#ffffff', { y: ballAt.y, value: 0.25 }); fx.burst(8, ballAt.x, ballAt.y, ballAt.z, 6, ['#ffffff', color], 0.07, 0.3); hit(0.25 + power * 0.2); } }
+      if (e.type === 'dash') { fx.wave(f.x, f.z, 1.2, 0.25, color, { alpha: 0.7, value: 0.3 }); }
+      if (e.type === 'catch' && !f.y) fx.wave(f.x, f.z, 1.15, 0.25, color, { alpha: 0.6, value: 0.2, from: 0.6 });
+      if (e.type === 'bounce') fx.wave(x, z, 0.8, 0.25, '#ffffff', { alpha: 0.35, value: 0.3 });
+      if (e.type === 'shock') { place.hit(x, z); fx.burst(26, x, 1, z, 6, ['#c9b5ff', '#8b5cff', '#ffffff'], 0.09, 0.5); for (let i = 0; i < 4; i++) fx.bolt(x + R(1.6), R(0.6) + 0.8, Math.abs(z) > 11 ? Math.sign(z) * 13 : z + R(1.6), f.x + R(0.2), 0.6 + i * 0.35, f.z + R(0.2), i % 2 ? '#ffffff' : '#b79bff', 0.4); hit(0.6); }
+      if (e.type === 'wall') { place.hit(x, z); fx.burst(5, x, 0.8, z, 3, ['#8b5cff', '#ffffff'], 0.07, 0.35); }
+      if (e.type === 'post') { place.hit(x, z); fx.burst(16, x, 1.2, z, 6, ['#ffd27a', '#ffffff'], 0.08, 0.4); fx.wave(x, z, 1.8, 0.3, '#ffd27a', { y: 1.2, value: 0.25 }); hit(0.45); }
+      if (e.type === 'coil') { place.coil(e.coil); fx.burst(24, ballAt.x, 1.5, ballAt.z, 5, [neon, '#ffab2e', '#ffffff'], 0.1); fx.wave(ballAt.x, ballAt.z, 3, 0.5, '#ffab2e'); for (let i = 0; i < 3; i++) fx.bolt(ballAt.x, 2.7, Math.sign(ballAt.z) * 14.2, ballAt.x + R(2), 0.4, ballAt.z + R(1.5), '#ffd98a', 0.4); hit(0.3); place.cheer(0.5); }
+      if (e.type === 'save' || e.type === 'block') { fx.burst(14, x, num(e.y, 1), z, 6, ['#ffffff', '#bfe9ff'], 0.09); fx.wave(x, z, 1.7, 0.3, '#bfe9ff', { y: num(e.y, 1), value: 0.25 }); hit(0.35); place.cheer(0.4); }
+      if (e.type === 'item') power(e, x, z, neon, hit);
+      if (e.type === 'quake') { fx.wave(x, z, 2, 0.45, '#ffb35c', { value: 0.55 }); fx.wave(x, z, 2.7, 0.6, '#ffffff', { alpha: 0.5, value: 0.12, wait: 0.06 }); fx.burst(18, x, 0.2, z, 5, ['#6d7390', '#4c5168', '#ffb35c'], 0.15, 0.5); hit(0.75); }
+      if (e.type === 'spike') { fx.wave(x, z, 1.4, 0.25, '#ff3b30', { y: 1.2, value: 0.3 }); fx.burst(14, x, 1.2, z, 6, ['#ffffff', '#c3cbdc', '#ff3b30'], 0.08, 0.4); bleed(x, z, 6); hit(0.4); }
+      if (e.type === 'scald') { fx.wave(x, z, 2.2, 0.5, '#ff7a2a', { value: 0.5 }); fx.wave(x, z, 2, 0.35, '#ffb347', { y: 1.4, kind: DISC }); if (!calm) for (let i = 0; i < 26; i++) fx.spark(x + R(0.7), 0.1, z + R(0.7), R(1.4), 6 + Math.random() * 7, R(1.4), 0.15, 0.8, EMBER[i % 3], 8); hit(0.5); place.cheer(0.4); }
+      if (e.type === 'warn') hit(e.kind === 'train' ? 0.4 : 0.15);
+      if (e.type === 'train') hit(0.7);
+      if (e.type === 'rule') { const c = RULE[e.kind] || '#ffffff'; fx.wave(0, 0, 16, 1.3, c, { value: 0.14 }); fx.wave(0, 0, 11, 1.3, c, { value: 0.1, wait: 0.15, alpha: 0.6 }); }
+      if (e.type === 'hot') { fx.burst(18, ballAt.x, ballAt.y, ballAt.z, 6, EMBER, 0.12, 0.6); fx.wave(ballAt.x, ballAt.z, 2, 0.35, '#ff5a1e'); hit(0.35); }
+      if (e.type === 'rabatz') { place.cheer(1); hit(0.5); figures.forEach((q, i) => { if (teamOf(i) === e.team) { fx.burst(10, q.x, 1, q.z, 5, [neon, '#ffffff']); fx.wave(q.x, q.z, 2.4, 0.6, neon, { value: 0.4 }); } }); }
+      if (e.type === 'goal') {
+        place.cheer(1.6); hit(0.9); if (!calm) punch = 1; const side = e.team === 0 ? 1 : -1, gx = side * (FIELD.x - 1);
+        for (const [to, wait] of [[5, 0], [8, 0.15], [11, 0.3]]) fx.wave(gx, 0, to, 0.9, wait === 0.15 ? '#ffffff' : neon, { value: 0.16, wait }); fx.wave(gx, 0, 4.5, 0.5, neon, { y: 1.5, kind: DISC, from: 2 });
+        for (let i = 0; i < (calm ? 0 : fx.low ? 50 : 110); i++) fx.spark(gx + R(1.5), 1.5 + Math.random() * 2, R(3), R(6) - side * 3, 3 + Math.random() * 8, R(6), 0.17, 2.2, [neon, '#ffffff', neon, '#ffab2e'][i % 4], 6);
+      }
+      if (e.type === 'end' && !calm && (e.winner === 0 || e.winner === 1)) figures.forEach((q, i) => { if (teamOf(i) === e.winner) for (let k = 0; k < 14; k++) fx.spark(q.x + R(1), 3 + Math.random() * 3, q.z + R(1), R(2), 2, R(2), 0.14, 2.6, [colorOf(i), '#ffffff', '#ffab2e'][k % 3], 1.2); });
     },
     // arena: id. teams: the pair of matchTeams(). gear: [gear, gear]. Builds only what is different from before.
     setArena({ arena, teams: pair, gear = [null, null] }) {
-      const id = arenaOf(arena).id, place1 = JSON.stringify([id, pair]), worn1 = JSON.stringify([pair, gear]);
+      const id = arenaOf(arena).id, place1 = JSON.stringify([id, ...pair.map((t) => [t.id, t.color])]); // black chrome does not change the place
       teams = pair;
       if (built !== place1) {
         built = place1; place?.dispose(); place = createPlace(scene, teams, arenaOf(id));
@@ -221,15 +274,46 @@ export function createView(canvas) {
         scene.background = linear(T.back); scene.fog.color.copy(linear(T.fog[0])); scene.fog.near = T.fog[1]; scene.fog.far = T.fog[2];
         sky.color.set(T.hemi[0]); sky.groundColor.set(T.hemi[1]); sky.intensity = T.hemi[2]; sun.color.set(T.sun[0]); sun.intensity = T.sun[1];
       }
-      if (worn !== worn1) { worn = worn1; dress(gear); }
-      spots.forEach((l, i) => l.color.set(teams[i].color)); marks.forEach((m, i) => m.color.color.copy(linear(teams[i].color))); lives.forEach((l, i) => l.m.material.color.copy(linear(colorOf(i))));
-      for (const q of pools) q.size = 0; for (const q of pool) q.life = Math.min(q.life, 0.001);
+      const news = dress(gear);
+      spots.forEach((l, i) => l.color.set(teams[i].color)); fx.clear(); shake = hurt = punch = 0;
+      if (stage.name) { stage.set(stage.name, teams[0].color); seat(); if (news[0]) stage.changed(); }
+    },
+    // null = the match, 'gear' = one own clone from close up, 'champion' = the own crew with its prize
+    stage(name) {
+      const next = name === 'gear' || name === 'champion' ? name : null; if (next === stage.name) return;
+      stage.set(next, teams ? teams[0].color : '#ffffff'); seat(); fx.clear(); shake = hurt = punch = 0;
+      if (!next) { cam.clearViewOffset(); for (const f of figures) f.body.visible = true; }
     },
     get memory() { return { ...renderer.info.memory }; },
-    setCamera(o) { turned = !!o.turned; for (const f of figures) f.ready = false; look.set(0, 0, 0); },
-    resize(w, h) { W = w; H = h; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : 2)); renderer.setSize(w, h, false); if (low) post.free(); else { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); post.resize(v.x, v.y); } cam.aspect = w / h; cam.updateProjectionMatrix(); },
-    lower() { low = true; renderer.shadowMap.enabled = false; sun.castShadow = false; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); view.resize(W, H); },
-    get calls() { return renderer.info.render.calls; },
+    get calls() { return calls; }, // of the whole last picture, with shadows and glow
+    get triangles() { return renderer.info.render.triangles; },
+    setCamera(o) { turned = !!o.turned; const w = turned ? -1 : 1; sun.position.set(-6 * w, 28, 12 * w); for (const f of figures) f.ready = false; look.set(0, 0, 0); ahead = 0; },
+    resize(w, h) { W = w; H = h; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low > 1 ? 1.25 : 2)); renderer.setSize(w, h, false); if (low > 1) post.free(); else { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); post.resize(v.x, v.y); } cam.aspect = w / h; cam.updateProjectionMatrix(); },
+    // Makes the picture cheaper. First the shadows and the extras go, then the glow and the fine picture. true = there is one more step
+    lower() {
+      if (low < 2) low++;
+      fx.low = true; renderer.shadowMap.enabled = false; sun.castShadow = false; stage.dark();
+      for (const w of [scene, stage.studio]) w.traverse((o) => { for (const m of [o.material].flat()) if (m) m.needsUpdate = true; });
+      if (low > 1) view.resize(W, H);
+      return low < 2;
+    },
   };
+
+  function power(e, x, z, neon, hit) {
+    const color = tintOf(e.kind); fx.burst(20, x, 1.2, z, 5, [color, '#ffffff'], 0.1); fx.wave(x, z, 2.4, 0.4, color); fx.wave(x, z, 2, 0.25, color, { y: 1.3, kind: DISC, from: 1 });
+    const crew = figures.filter((q, i) => teamOf(i) === (e.team === 1 ? 1 : 0) && i % PER_TEAM && q.body.visible && q.body.position.y > -5);
+    if (e.kind === 'wave') { // the ring is as large as its effect
+      fx.wave(x, z, 6, 0.55, '#38e8ff', { value: 0.4, alpha: 0.8 }); fx.wave(x, z, 6, 0.75, '#ffffff', { value: 0.1, wait: 0.05 }); fx.wave(x, z, 4.5, 0.6, '#38e8ff', { value: 0.2, wait: 0.14 }); fx.wave(x, z, 3.5, 0.25, '#bff6ff', { y: 1, kind: DISC, from: 1.5 });
+      if (!calm) for (let i = 0; i < 34; i++) { const a = i * 0.1848; fx.spark(x + Math.cos(a), 0.3, z + Math.sin(a), Math.cos(a) * 13, 1.5, Math.sin(a) * 13, 0.12, 0.45, i % 3 ? '#38e8ff' : '#ffffff', 5); } hit(1); place.cheer(0.8);
+    }
+    if (e.kind === 'weld') for (const q of crew) { fx.bolt(x, 1.4, z, q.x, 1.2, q.z, '#fff2a0', 0.45); fx.bolt(q.x + R(0.5), 2.6, q.z + R(0.5), q.x, 0.3, q.z, '#ffffff', 0.5); fx.wave(q.x, q.z, 1.3, 0.5, '#fff2a0', { from: 1.2, value: 0.3 }); fx.wave(q.x, q.z, 1.1, 0.35, '#ffffff', { y: 1.3, kind: DISC }); if (!calm) for (let i = 0; i < 12; i++) fx.spark(q.x + R(0.3), 1.6, q.z + R(0.3), R(3), 1 + Math.random() * 3, R(3), 0.08, 0.7, WELD[i % 3], 12); }
+    if (e.kind === 'magnet') { fx.wave(x, z, 5, 0.6, '#ff3a58', { value: 0.2 }); fx.wave(x, z, 5, 0.6, '#3f7dff', { value: 0.2, wait: 0.12 }); }
+    if (e.kind === 'over') for (const q of crew) fx.wave(q.x, q.z, 1.5, 0.5, '#ff9a1f');
+    if (e.kind === 'jam') { const k = figures[e.team === 1 ? 0 : PER_TEAM]; fx.bolt(x, 1.4, z, k.x, 1.4, k.z, '#ff5cc8', 0.5); fx.wave(k.x, k.z, 2.6, 0.6, '#ff5cc8'); }
+    if (e.kind === 'oil') figures.forEach((q, i) => { if (teamOf(i) !== e.team && i % PER_TEAM) fx.wave(q.x, q.z, 1.4, 0.5, '#8b5cff'); });
+    if (e.kind === 'stim') for (const q of crew) fx.wave(q.x, q.z, 1.5, 0.5, '#4dffb0');
+    if (e.kind === 'wreck') hit(0.4);
+    fx.wave(x, z, 1.5, 0.35, neon, { value: 0.2, wait: 0.1 });
+  }
   return view;
 }
