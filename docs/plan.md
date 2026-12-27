@@ -1,6 +1,6 @@
 # Plan for the goal
 
-How we build [goal.md](goal.md): five arenas, gear, power-ups and unlocking. Status: plan only, nothing is built yet.
+How we build [goal.md](goal.md): five arenas, gear, power-ups and unlocking. Status: stages 1 to 3 are built together as version 0.4, the results are at the [end](#results-of-version-04). Stage 0 needs real phones and is still open.
 
 The plan uses the three proposals under "Open questions" in the goal: one set of gear for the whole crew, the computer uses gear from arena 2, nothing is ever taken away. If one of them changes, steps 1.3 and 1.5 change too.
 
@@ -145,3 +145,27 @@ These checks compare computer with computer. They do not replace matches with pe
 | Which is the oldest iPhone we support? | Stage 0 | The oldest one among the test players |
 | Are the three proposals of the goal accepted? | Step 1.3 | Yes |
 | Do matches between two phones count for the tour? | Step 1.10 | No |
+
+## Results of version 0.4
+
+Measured on "pro", computer against computer. All limits of the goal are met.
+
+| Check | Result | Limit |
+|---|---|---|
+| Left side, 800 matches per arena | 47.1 to 52.6 % | 45 to 55 % |
+| Scrapped clones per match | 7.8 to 8.5 | 5 to 20 |
+| Scrapped by dangers | at most 1.5 % | below 10 % |
+| Single piece of gear, five arenas | 43.6 to 58.8 % | 40 to 60 % |
+| Best of the 63 combinations, on the roof | 60.8 % | 65 % |
+
+The highest single piece is Kralle on ice: 58.8 % after 1,600 matches. With only 400 matches it was at 60.0 %.
+
+The crews of the tour play with their own gear and style against a plain crew with standard gear:
+
+| Chromhunde | Frostbrut | Gleisratten | Schlacke | Quotenkiller |
+|---|---|---|---|---|
+| 50.0 % | 51.1 % | 57.6 % | 66.1 % | 68.6 % |
+
+Frostbrut was measured with 1,600 matches, the others with 400. The second arena is therefore hardly harder than the first. Test players must show if that feels right.
+
+Still open: a test on real phones (stage 0), listening to the sound, and matches with people.

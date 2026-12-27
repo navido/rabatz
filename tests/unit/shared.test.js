@@ -13,8 +13,8 @@ test('both languages have the same keys and variables', () => {
   assert.equal(detectLanguage('en-US'), 'en'); assert.equal(detectLanguage('fr'), 'de');
 });
 test('every text key in the code exists', () => {
-  const code = ['src/ui/index.js', 'src/main.js'].map((f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')).join('\n');
-  const used = [...code.matchAll(/['"]((?:menu|act|msg|end|stat|link|pause)\.\w+)['"]/g)].map((m) => m[1]);
+  const ui = readdirSync(new URL('../../src/ui/', import.meta.url)).map((f) => `src/ui/${f}`), code = [...ui, 'src/main.js'].map((f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')).join('\n');
+  const used = [...code.matchAll(/['"]((?:menu|act|msg|end|stat|link|pause|tour|wear|champ|how|item)\.\w+)['"]/g)].map((m) => m[1]);
   assert.ok(used.length > 25); for (const k of used) assert.ok(k in TEXTS.de, k);
 });
 test('the sim uses no clock, no chance and no page', () => {

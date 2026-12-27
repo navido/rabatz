@@ -23,7 +23,7 @@ export function newMotion() {
 }
 
 // c: { hasBall, defending, keeper, asks, seven, sitting, side (direction to the figure's left = +1), vx, vz, face,
-//      look, lookUp (angles to the ball, look = 0 straight ahead), sees (0..1), goals (of both teams), star (scorer), joy (1, 0, -1), tense }
+//      look, lookUp (angles to the ball, look = 0 straight ahead), sees (0..1), goals (of both teams), star (scorer), joy (1, 0, -1), tense, charge (0..1, power of a throw) }
 export function animate(fig, m, p, c, dt) {
   if (!m.fresh && !(dt > 0)) { apply(fig.bones, m.cur, c.sitting); return; } // pause
   dt = clamp(num(dt), 0, 0.1);
@@ -132,6 +132,10 @@ export function animate(fig, m, p, c, dt) {
         brakeArms(P, m, 1);
         if (c.asks) { P[J.aLx] = -2.5 + Math.sin(T * 6 * st.tempo + st.offset) * 0.12; P[J.aLo] = 0.25; P[J.eL] = -0.25; } // open team-mate shows a hand
       }
+  }
+  if (c.charge > 0 && LOOSE[p.anim]) { // the arm goes back while the power grows, the legs keep running
+    const w = smooth(0, 0.25, c.charge); arms(P, -2.2, 0.85, -1.65, -1.45, 0.2, -0.25, w); up = 20; head = 0.6;
+    mix(P, J.ty, -0.6, w); mix(P, J.ry, -0.25, w); mix(P, J.tx, -0.08 - c.charge * 0.06, w); if (still > 0.3) legs(P, 0.25, 0.12, 0.45, -0.55, 0.1, 0.25, w * still);
   }
   if (body > 0) lean(P, m, st, body * (1 - smooth(0.02, 0.15, y)));
   if (land > 0 && y <= 0.03) landing(P, m, land);

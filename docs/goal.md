@@ -4,7 +4,7 @@ Rabatz is a brutal arena sport for adults, played upright on a phone. Version 0.
 
 **The tour is a success if test players start the next arena without being asked, and change their gear on their own within five matches.**
 
-Status: goal only. Nothing below "Five arenas" is built yet, except Roof 44 and the first three power-ups.
+Status: built in version 0.4. The check on real iPhones and the matches with test players are still open.
 
 | Topic | Decision |
 |---|---|
@@ -33,19 +33,19 @@ Status: goal only. Nothing below "Five arenas" is built yet, except Roof 44 and 
 
 ## Gear
 
-A crew starts with standard gear in all three slots. Nine pieces can be unlocked. The numbers are starting values for the first tests.
+A crew starts with standard gear in all three slots. Nine pieces can be unlocked. The numbers come from many matches of computer against computer. Speed counts far more than expected: 8 % more speed alone won 70 % of the matches.
 
 | Slot | Piece | Benefit | Drawback |
 |---|---|---|---|
-| Armour | **Klotz** | 40 % more armour | 8 % slower |
+| Armour | **Klotz** | 50 % more armour | 3 % slower |
 | Armour | **Stachel** | Whoever rams you loses 15 armour | 20 % less armour |
 | Armour | **Isolator** | Half damage from walls and vents | 15 % less armour |
 | Arm | **Schiene** | Full throws are 20 % faster | Charging takes 40 % longer |
 | Arm | **Drall** | The stick bends the ball in the air | Full throws are 15 % slower |
 | Arm | **Beben** | A hard hit also knocks down everybody within 2 metres | Throws are less accurate |
 | Boots | **Kralle** | No sliding on ice and oil | Shorter ram |
-| Boots | **Sprinter** | 8 % faster | 30 % longer wait between two rams |
-| Boots | **Bulle** | The ram reaches 40 % further | 5 % slower |
+| Boots | **Sprinter** | 3 % faster | 50 % longer wait between two rams |
+| Boots | **Bulle** | The ram reaches 40 % further | 2 % slower |
 
 Every piece changes how the clones look, so the opponent can see what is coming. The gear screen comes before the match and shows one short sentence for each piece.
 

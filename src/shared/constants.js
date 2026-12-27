@@ -10,7 +10,8 @@ export const MATCH_SECONDS = 150;
 export const GOLDEN_SECONDS = 45;               // extra time after a draw
 export const COILS = [-13, 0, 13].flatMap((x) => [{ x, z: -FIELD.z }, { x, z: FIELD.z }]);
 export const COIL_REACH = 1.5;
-export const ITEMS = ['stim', 'wreck', 'oil'];
+export const ITEMS = ['stim', 'wreck', 'oil'];   // power-ups that are there from the start
+export const ALL_ITEMS = [...ITEMS, 'weld', 'magnet', 'wave', 'over', 'jam']; // the others are rewards of the tour
 export const PER_TEAM = 6;                      // 0 = keeper, then five runners
 export const PLAYERS = PER_TEAM * 2;
 export const LEFT = 0, RIGHT = 1;               // team 0 plays towards +x, team 1 towards -x

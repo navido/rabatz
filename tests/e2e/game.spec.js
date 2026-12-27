@@ -3,12 +3,16 @@ import { expect, test } from '@playwright/test';
 const open = async (page, query = '') => { page.on('pageerror', (e) => { throw e; }); await page.goto(`/?quality=low&seed=5${query}`); await page.waitForSelector('html[data-ready]'); };
 const manual = (page) => page.evaluate(() => __game.manual(true));
 
+// menu -> tour -> gear -> match
+const solo = async (page, arena = 'dach') => { await page.locator('[data-act=solo]').tap(); await page.locator(`[data-act=arena][data-v=${arena}]`).tap(); await page.locator('[data-act=fight]').tap(); };
+const win = (page) => page.evaluate(() => { __game.state.score[0] = 9; __game.state.score[1] = 0; for (let i = 0; i < 90 && __game.mode === 'match'; i++) __game.run(1); });
+
 test('menu, language, help and a match against the computer', async ({ page }) => {
   await open(page); await manual(page);
-  await expect(page.locator('.logo')).toContainText('Rabatz');
+  await expect(page.locator('h1.logo')).toContainText('Rabatz');
   await page.locator('[data-act=language][data-v=en]').tap(); await expect(page.locator('[data-act=solo]')).toContainText('Alone');
   await page.locator('[data-act=how]').tap(); await expect(page.locator('[data-screen=how]')).toBeVisible(); await page.locator('[data-screen=how] [data-act=home]').tap();
-  await page.locator('[data-act=solo]').tap();
+  await solo(page);
   await page.evaluate(() => __game.run(3));
   expect(await page.evaluate(() => [__game.mode, __game.kind, __game.state.phase])).toEqual(['match', 'solo', 'play']);
   await page.locator('[data-act=pause]').tap(); const clock = await page.evaluate(() => { __game.run(2); return __game.state.clock; });
@@ -16,7 +20,7 @@ test('menu, language, help and a match against the computer', async ({ page }) =
 });
 
 test('two thumbs: the stick runs while the button is pressed', async ({ page }) => {
-  await open(page); await manual(page); await page.locator('[data-act=solo]').tap(); await page.evaluate(() => __game.run(1.3));
+  await open(page); await manual(page); await solo(page); await page.evaluate(() => __game.run(1.3));
   const cdp = await page.context().newCDPSession(page), box = await page.locator('.act.b').boundingBox();
   const stick = (x, y) => ({ x, y, id: 1 }), button = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 };
   const x0 = await page.evaluate(() => __game.state.players[__game.state.controlled[0]].x);
@@ -29,14 +33,58 @@ test('two thumbs: the stick runs while the button is pressed', async ({ page }) 
 });
 
 test('a match runs up to the final whistle, then a rematch', async ({ page }) => {
-  await open(page, '&seconds=4'); await manual(page); await page.locator('[data-act=solo]').tap();
+  await open(page, '&seconds=4'); await manual(page); await solo(page);
   await page.keyboard.down('KeyW'); await page.evaluate(() => __game.run(1.6));
   expect(await page.evaluate(() => __game.state.players[__game.state.controlled[0]].want.x)).toBe(1); await page.keyboard.up('KeyW');
   await page.evaluate(() => { for (let i = 0; i < 90 && __game.mode === 'match'; i++) __game.run(1); });
-  await expect(page.locator('[data-screen=end]')).toBeVisible(); await page.locator('[data-act=again]').tap(); expect(await page.evaluate(() => __game.mode)).toBe('match');
+  await expect(page.locator('[data-screen=end]')).toBeVisible(); await page.locator('[data-screen=end] [data-act=again]').tap(); expect(await page.evaluate(() => __game.mode)).toBe('match');
 });
 
-test('two phones connect directly, play, pause, play again and part', async ({ page, browser }) => {
+test('tour: a win opens the next arena and gives gear, both are still there after a reload', async ({ page }) => {
+  await open(page, '&seconds=2'); await manual(page); await page.locator('[data-act=solo]').tap();
+  await expect(page.locator('[data-act=arena][data-v=kuehl]')).toBeDisabled(); await page.locator('[data-screen=tour] [data-act=level][data-v="2"]').tap();
+  await page.locator('[data-act=arena][data-v=dach]').tap(); await page.locator('[data-act=fight]').tap(); await win(page);
+  await expect(page.locator('[data-screen=end]')).toBeVisible(); await expect(page.locator('[data-screen=end]')).toContainText('Kralle'); await expect(page.locator('[data-screen=end]')).toContainText('Schweißer');
+  await page.locator('[data-act=next]').tap(); await page.locator('[data-act=wear][data-v=kralle]').tap(); expect(await page.evaluate(() => __game.tour.gear.boots)).toBe('kralle');
+  await page.locator('[data-act=fight]').tap(); expect(await page.evaluate(() => { __game.run(2); return [__game.state.danger.kind, __game.mode]; })).toEqual(['ice', 'match']);
+  await page.reload(); await page.waitForSelector('html[data-ready]'); await manual(page); await page.locator('[data-act=solo]').tap();
+  await expect(page.locator('[data-act=arena][data-v=kuehl]')).toBeEnabled(); await expect(page.locator('[data-act=arena][data-v=linie]')).toBeDisabled();
+  expect(await page.evaluate(() => [__game.tour.best, __game.tour.gear.boots])).toEqual([[3, 0, 0, 0, 0], 'kralle']);
+});
+
+test('a pause while charging does not throw the ball afterwards', async ({ page }) => {
+  await open(page, '&arena=dach'); await manual(page); await page.evaluate(() => __game.run(1.5));
+  await page.evaluate(() => { const s = __game.state, p = s.players[1]; Object.assign(p, { x: -2, z: 0, down: 0, act: null }); s.controlled[0] = 1; Object.assign(s.ball, { owner: 1, mode: 'held', team: 0 }); p.hold = 0; });
+  await page.keyboard.down('KeyG'); await page.evaluate(() => __game.run(0.2)); expect(await page.evaluate(() => __game.state.charge[0])).toBeGreaterThan(0.1);
+  await page.locator('[data-act=pause]').tap(); await page.keyboard.up('KeyG'); await page.locator('[data-act=resume]').tap();
+  expect(await page.evaluate(() => { __game.run(0.1); return [__game.state.charge[0], __game.state.players[1].act]; })).toEqual([0, null]);
+});
+
+test('champion: winning Kanal X shows the scene, all stars unlock black chrome', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('rabatz-tour')) localStorage.setItem('rabatz-tour', JSON.stringify({ best: [3, 3, 3, 3, 0] })); });
+  await open(page, '&seconds=2'); await manual(page); await page.locator('[data-act=solo]').tap(); await page.locator('[data-screen=tour] [data-act=level][data-v="2"]').tap();
+  await page.locator('[data-act=arena][data-v=kanal]').tap(); await page.locator('[data-act=fight]').tap(); await win(page);
+  await expect(page.locator('[data-screen=champion]')).toBeVisible(); await page.evaluate(() => __game.run(1)); await page.locator('[data-act=crowned]').tap(); await expect(page.locator('[data-screen=end]')).toBeVisible();
+  await page.locator('[data-screen=end] [data-act=tour]').tap(); await page.locator('[data-act=arena][data-v=dach]').tap(); await page.locator('[data-act=look]').tap(); expect(await page.evaluate(() => __game.tour.look)).toBe(true);
+});
+
+test('broken progress gives a fresh start and keeps the language', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('rabatz-tour', '{"best":['); localStorage.setItem('rabatz-2', '{"language":"en"}'); });
+  await open(page); await expect(page.locator('[data-act=solo]')).toContainText('Alone'); expect(await page.evaluate(() => __game.tour.best)).toEqual([0, 0, 0, 0, 0]);
+});
+
+test('changing the arena 20 times does not use more and more graphics memory', async ({ page }) => {
+  await open(page); await manual(page);
+  const at = await page.evaluate(async () => {
+    const ids = ['dach', 'kuehl', 'linie', 'schmelze', 'kanal'], list = [], crew = (c) => ({ id: 'x', color: c, keeper: '#ffffff', suit: '#333333', plate: '#888888', players: Array.from({ length: 6 }, (_, i) => ({ name: 'x', nr: i, skin: '#aa8866', crest: 'fin' })) });
+    for (let i = 0; i < 20; i++) { __game.view.setArena({ arena: ids[i % 5], teams: [crew('#c6ff2e'), crew('#ff2e7e')], gear: [i % 2 ? { armour: 'klotz', arm: 'beben', boots: 'bulle' } : null, null] }); __game.run(0.05); if (i % 5 === 4) list.push(__game.view.memory); await new Promise((d) => setTimeout(d)); }
+    return list;
+  });
+  expect(at[3].geometries).toBeLessThanOrEqual(at[1].geometries + 2); expect(at[3].textures).toBeLessThanOrEqual(at[1].textures + 2);
+});
+
+test('two phones connect directly, choose, play, pause, play again and part', async ({ page, browser }) => {
+  await page.addInitScript(() => localStorage.setItem('rabatz-tour', JSON.stringify({ best: [1] })));
   const other = await (await browser.newContext()).newPage();
   await open(page, '&seconds=6'); await open(other);
   await page.locator('[data-act=link]').tap(); await other.locator('[data-act=link]').tap();
@@ -46,8 +94,14 @@ test('two phones connect directly, play, pause, play again and part', async ({ p
   await other.locator('[data-r=paste]').fill(await page.evaluate(() => __game.code)); await expect(other.locator('[data-r=qr] svg')).toBeVisible();
   await page.waitForTimeout(12_000); // people need a moment until the second scan
   await page.locator('[data-act=answer]').tap(); await page.locator('[data-r=paste]').fill(await other.evaluate(() => __game.code));
+  // the host has won the first arena, so both may use what it has unlocked
+  await expect(page.locator('[data-act=ready]')).toBeVisible(); await expect(other.locator('[data-act=ready]')).toBeVisible();
+  await page.locator('[data-act=place][data-v=kuehl]').tap(); await expect.poll(() => other.evaluate(() => __game.lobby.arena)).toBe('kuehl');
+  await other.locator('[data-act=wear][data-v=kralle]').click(); await expect.poll(() => page.evaluate(() => __game.lobby.other.gear.boots)).toBe('kralle');
+  await page.locator('[data-act=ready]').tap(); await other.locator('[data-act=ready]').click();
   await expect.poll(() => page.evaluate(() => `${__game.kind} ${__game.mode}`)).toBe('host match');
   await expect.poll(() => other.evaluate(() => `${__game.kind} ${__game.mode} ${__game.state.phase}`)).toBe('guest match play');
+  expect(await other.evaluate(() => __game.state.danger.kind)).toBe('ice'); expect(await page.evaluate(() => __game.tour.best)).toEqual([1, 0, 0, 0, 0]);
   // the guest pushes upwards on the own screen: on the field this is -x
   await other.keyboard.down('KeyW');
   await expect.poll(() => page.evaluate(() => __game.state.players[__game.state.controlled[1]].want.x)).toBe(-1);
@@ -56,7 +110,8 @@ test('two phones connect directly, play, pause, play again and part', async ({ p
   await page.locator('[data-act=resume]').tap(); await expect(other.locator('[data-screen=pause]')).toBeHidden();
   await page.evaluate(() => { __game.state.score[0] = 3; __game.state.score[1] = 1; });
   await expect(other.locator('[data-screen=end]')).toBeVisible({ timeout: 60_000 }); await expect(other.locator('[data-r=score]')).toContainText(':');
-  await other.locator('[data-act=again]').tap();
+  expect(await page.evaluate(() => __game.tour.best)).toEqual([1, 0, 0, 0, 0]);
+  await other.locator('[data-screen=end] [data-act=again]').tap();
   await expect.poll(() => other.evaluate(() => `${__game.mode} ${__game.state.phase}`)).toMatch(/match (kickoff|play)/); expect(await page.evaluate(() => __game.mode)).toBe('match');
   await page.locator('[data-act=pause]').tap(); await page.locator('[data-screen=pause] [data-act=home]').tap();
   await expect(other.locator('[data-screen=link]')).toBeVisible(); await expect(other.locator('[data-r=warn]')).not.toBeEmpty();
