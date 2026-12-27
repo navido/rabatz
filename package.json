@@ -1,0 +1,22 @@
+{
+  "name": "rabatz",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Rabatz: brutal clone handball for one or two players",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --serve",
+    "test:unit": "node --test \"tests/unit/**/*.test.js\"",
+    "test:e2e": "node build.mjs && playwright test --trace off",
+    "test": "npm run test:unit && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "esbuild": "^0.25.0",
+    "jsqr": "1.4.0",
+    "qrcode-generator": "2.0.4",
+    "three": "0.128.0"
+  }
+}
