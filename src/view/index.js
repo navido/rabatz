@@ -8,6 +8,9 @@ import { animate, newMotion } from './anim.js';
 import { createPlace } from './place.js';
 import { createPost } from './post.js';
 import { createStage } from './stage.js';
+import { createCity } from './city.js';
+import { WIDE, inside } from './flight.js';
+import { INTRO } from '../shared/intro.js';
 import { createHolo, tintOf } from './holo.js';
 import { ARC, ARROW, BAR, BEAM, DASH, DIAMOND, DISC, R, RING, SHADE, STREAK, createFx } from './fx.js';
 import { LOOKS } from './arenas/index.js';
@@ -199,6 +202,20 @@ export function createView(canvas) {
     cam.position.set(look.x - way * d * back + Math.sin(clock * 71) * e, d * high, look.z + Math.cos(clock * 83) * e); cam.lookAt(look.x, 0.4, look.z); if (e > 0) cam.rotateZ(Math.sin(clock * 47) * e * 0.035);
   }
 
+  // ---- the city: map of the tour, and the way into an arena ----
+  let city = null, dry = false, flight = null; // flight: { id, t } from the city to the match camera
+  const EYE = new THREE.Vector3(), TURN = new THREE.Quaternion(), way = [];
+  function town(o) { if (!city) { city = createCity(calm); city.resize(W, H); } city.set(o); }
+  // Moves the camera from the path of the flight to the place where placeCamera() has put it for the match.
+  const lens = (angle) => { if (cam.fov !== angle) { cam.fov = angle; cam.updateProjectionMatrix(); } };
+  function placeFlight() { const k = inside(flight.id, flight.t, way); EYE.copy(cam.position); TURN.copy(cam.quaternion); cam.position.set(way[0], way[1], way[2]); cam.lookAt(way[3], way[4], way[5]); lens(WIDE + (FOV - WIDE) * k); cam.position.lerp(EYE, k); cam.quaternion.slerp(TURN, k); }
+  // The show before the kick-off: lamps on the masts throw their light through the haze, coloured ones search the field.
+  function showLights(k) {
+    const on = 1 - k; if (on <= 0) return; place.cheer(0.5);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) fx.line(BEAM, sx * (FIELD.x + 2.2), 7, sz * (FIELD.z + 2), -sx * 15, -7, -sz * 11, 2.6, '#cfe6ff', 0.3 * on);
+    for (let i = 0; i < 6; i++) { const t = calm ? i : clock * 0.7 + i * 1.9, s = i % 2 ? 1 : -1, x = -20 + i * 8, tx = x + Math.sin(t) * 7, tz = Math.cos(t * 0.8) * 9, c = colorOf(i % 2 ? PER_TEAM : 0); fx.line(BEAM, x, 15, s * (FIELD.z + 4), tx - x, -15, tz - s * (FIELD.z + 4), 1.5, c, 0.34 * on); fx.flat(DISC, tx, tz, 2.6, c, 0.4 * on); }
+  }
+
   function pose(f, x, y, z, face, p, c, dt) { // for the stage
     f.body.visible = true; f.ready = false; f.fall = f.rush = 0; animate(f, f.motion, p, c, dt); if (!calm) f.bones[B.spin].rotation.y = f.spin += dt * 5;
     f.body.position.set(x, y, z); f.body.rotation.set(0, face, 0); f.mesh.rotation.x = 0; f.body.scale.set(1, 1, 1);
@@ -216,16 +233,21 @@ export function createView(canvas) {
     // options: turned = seen from behind team 1, so that this team also plays upwards. humans = who has a marker
     render(s, dt, { humans = [true, false] } = {}) {
       dt = clamp(num(dt), 0, 0.1); clock += dt; fx.begin(); renderer.info.reset();
-      if (stage.name) {
+      if (flight) flight.t = Math.min(flight.t + dt, calm ? INTRO.calm : INTRO.seconds);
+      const map = stage.name === 'map', out = flight && (calm || flight.t < INTRO.inside);
+      if (!flight || calm) lens(FOV); else if (out) lens(WIDE);
+      if (map || out) city.update(dt, cam, map ? null : calm ? INTRO.inside * 0.42 : flight.t);
+      else if (stage.name) {
         if (stage.name === 'champion') { for (let i = PER_TEAM; i < PLAYERS; i++) figures[i].body.visible = false; place.update(dt, { calm, low: low > 0, state: Object.assign(quiet, s, { danger: null }) }); }
         stage.update(dt, figures, pose, place); stage.camera(cam, W, H, spots);
       } else if (s) {
-        placePlayers(s, dt); placeBall(s, dt); placeMarks(s, humans); placeCamera(s, dt); place.update(dt, { calm, low: low > 0, state: s }); holo.update(s.item, clock, fx, calm, turned ? -1 : 1);
+        placePlayers(s, dt); placeBall(s, dt); if (!flight) placeMarks(s, humans); placeCamera(s, dt); if (flight) { placeFlight(); showLights(inside(flight.id, flight.t, way)); } place.update(dt, { calm, low: low > 0, state: s }); holo.update(s.item, clock, fx, calm, turned ? -1 : 1);
         spots.forEach((l, i) => { l.intensity = 0.65 + (of(s.rabatz, i) ? 0.9 : 0); });
       }
       fx.end(dt);
-      const world = stage.name === 'gear' ? stage.studio : scene;
-      if (post.able && low < 2) post.render(world, cam, calm || stage.name ? 0 : hurt, stage.name ? 0.4 : 1); else renderer.render(world, cam);
+      const world = map || out ? city.scene : stage.name === 'gear' ? stage.studio : scene;
+      if (map || out) city.reflect(renderer, cam, !map && low === 0 && !dry);
+      if (post.able && low < 2) post.render(world, cam, calm || stage.name ? 0 : hurt, map ? 0.75 : out ? 0.8 : stage.name ? 0.4 : 1); else renderer.render(world, cam);
       calls = renderer.info.render.calls;
     },
     event(e) {
@@ -284,15 +306,22 @@ export function createView(canvas) {
     },
     // null = the match, 'gear' = one own clone from close up, 'champion' = the own crew with its prize
     stage(name) {
-      const next = name === 'gear' || name === 'champion' ? name : null; if (next === stage.name) return;
+      const next = ['gear', 'champion', 'map'].includes(name) ? name : null; if (next === stage.name) return;
       stage.set(next, teams ? teams[0].color : '#ffffff'); seat(); fx.clear(); shake = hurt = punch = 0;
       if (!next) { cam.clearViewOffset(); for (const f of figures) f.body.visible = true; }
     },
+    // The map of the tour for the stage 'map', see city.js. spots: where the markers of the ui stand, in CSS pixels
+    map(o) { town(o); },
+    get spots() { return city ? city.spots : []; },
+    // The flight before a match, null ends it. o: what map() takes. chosen is the arena
+    fly(o) { flight = null; city?.reflect(renderer, cam, false); if (o) { town({ ...o, jump: true }); flight = { id: o.chosen, t: 0 }; } else for (const f of figures) f.ready = false; },
+    dry() { dry = true; }, // no reflection in the streets any more: this phone is too slow for it
+    get flight() { return flight && { t: flight.t, done: flight.t >= (calm ? INTRO.calm : INTRO.seconds) }; },
     get memory() { return { ...renderer.info.memory }; },
     get calls() { return calls; }, // of the whole last picture, with shadows and glow
     get triangles() { return renderer.info.render.triangles; },
     setCamera(o) { turned = !!o.turned; const w = turned ? -1 : 1; sun.position.set(-6 * w, 28, 12 * w); for (const f of figures) f.ready = false; look.set(0, 0, 0); ahead = 0; },
-    resize(w, h) { W = w; H = h; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low > 1 ? 1.25 : 2)); renderer.setSize(w, h, false); if (low > 1) post.free(); else { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); post.resize(v.x, v.y); } cam.aspect = w / h; cam.updateProjectionMatrix(); },
+    resize(w, h) { W = w; H = h; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low > 1 ? 1.25 : 2)); renderer.setSize(w, h, false); if (low > 1) post.free(); else { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); post.resize(v.x, v.y); } cam.aspect = w / h; cam.updateProjectionMatrix(); city?.resize(w, h); },
     // Makes the picture cheaper. First the shadows and the extras go, then the glow and the fine picture. true = there is one more step
     lower() {
       if (low < 2) low++;

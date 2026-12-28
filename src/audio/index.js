@@ -17,7 +17,7 @@ const place01 = (v, size) => (typeof v === 'number' && Number.isFinite(v) ? Math
 export function createAudio() {
   const win = globalThis.window;
   let ctx = null, bus = null, band = null, on = true, playing = false, hurry = false, tune = 'dach', roomOf = '';
-  let me = 0, joy = 0, loud = -1, tick = 0, tone = null, charge = null, bed = null, filter = 0, white = null, people = null;
+  let me = 0, joy = 0, loud = -1, tick = 0, tone = null, charge = null, bed = null, filter = 0, rotor = null, white = null, people = null;
   let voices = [];
   const recordings = {}, drums = {}, last = {};
 
@@ -153,9 +153,20 @@ export function createAudio() {
   }
   function endCharge() { if (!tone) return; const t = ctx.currentTime; tone.g.gain.cancelScheduledValues(t); tone.g.gain.setTargetAtTime(0, t, 0.006); tone.a.stop(t + 0.04); tone.b.stop(t + 0.04); tone = null; }
 
+  // the helicopter of the flight: deep noise, chopped 13 times per second, and a low growl. v: 0..1
+  function fly(v) {
+    if (!(v > 0) || !ready()) { if (rotor) { rotor.g.gain.setTargetAtTime(0, ctx.currentTime, 0.12); for (const n of rotor.run) n.stop(ctx.currentTime + 0.7); rotor = null; } return; }
+    if (!rotor) {
+      const src = ctx.createBufferSource(), k = ctx.createBiquadFilter(), chop = ctx.createGain(), beat = ctx.createOscillator(), depth = ctx.createGain(), low = ctx.createOscillator(), g = ctx.createGain();
+      src.buffer = white; src.loop = true; k.type = 'lowpass'; k.frequency.value = 260; chop.gain.value = 0.5; beat.frequency.value = 13; depth.gain.value = 0.5; low.type = 'sawtooth'; low.frequency.value = 52; g.gain.value = 0;
+      src.connect(k); low.connect(k); k.connect(chop); beat.connect(depth); depth.connect(chop.gain); chop.connect(g); g.connect(bus.effects); const run = [src, beat, low]; for (const n of run) n.start(); src.onended = () => g.disconnect(); rotor = { g, run };
+    }
+    rotor.g.gain.setTargetAtTime(v * 0.3, ctx.currentTime, 0.15);
+  }
+
   function hush() { // everything that belongs to the running match becomes silent
     if (!ctx) return;
-    endCharge(); closeCrowd();
+    endCharge(); closeCrowd(); fly(0);
     for (const v of voices.filter((x) => x.world)) v.stop();
   }
   function shut() {
@@ -180,6 +191,7 @@ export function createAudio() {
       o.run(v.s, e); v.close();
     },
     music(now, faster = false) { hurry = faster; if (now === playing) return; playing = now; if (ctx) shut(); },
+    rotor: fly,
     // Called with every picture. state and who are optional: the match and the own team (0 or 1)
     update(state = null, who = me) {
       me = who === 1 ? 1 : 0;

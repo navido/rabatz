@@ -7,6 +7,7 @@ import { VERSION } from '../shared/version.js';
 import { CSS } from './css.js';
 import { SCREENS } from './css-screens.js';
 import { CHAMPION, END, createEnd } from './end.js';
+import { FLIGHT, createFlight } from './flight.js';
 import { GEAR_SCREEN, createGear } from './gear.js';
 import { HUD, createHud } from './hud.js';
 import { icon } from './icons.js';
@@ -25,7 +26,7 @@ const PAGE = `${HUD}
   <div class="modes">${mode('solo', 'menu.solo', 'go', `<span class="tally" hidden>${icon('star')}<b data-r="menuStars"></b></span>`)}${mode('link', 'menu.link', '')}</div>
   <div class="row">${button('how', 'menu.how')}</div>
   <div class="corner">${sound}<div class="seg" role="radiogroup" data-l="language">${['de', 'en'].map((v) => `<button type="button" role="radio" data-act="language" data-v="${v}">${v.toUpperCase()}</button>`).join('')}</div></div><small class="version">v${VERSION}</small></div>
-${TOUR}${GEAR_SCREEN}
+${TOUR}${FLIGHT}${GEAR_SCREEN}
 <div class="screen over" data-screen="how" hidden><div class="card how"><h2 data-t="menu.how"></h2><div class="roll"><ul>${HOW.map(([k]) => `<li data-t="how.${k}"></li>`).join('')}</ul>
   <h3 data-t="how.power"></h3><p data-t="how.powerSub"></p><ul class="powers">${ALL_ITEMS.map((k) => `<li><span class="node">${icon(k)}</span><span><b data-t="power.${k}"></b><small data-t="does.${k}"></small></span></li>`).join('')}</ul></div>${button('home', 'back', 'go main')}</div></div>
 <div class="screen over" data-screen="pause" hidden><div class="card"><h2 data-t="pause"></h2>${button('resume', 'pause.go', 'go main')}<div class="row">${button('home', 'menu')}${sound}</div></div></div>
@@ -41,7 +42,7 @@ export function createUI(root, { teams, settings, on }) {
   wrap.innerHTML = PAGE; while (wrap.firstChild) root.appendChild(wrap.firstChild);
   const $ = (q) => root.querySelector(q), all = (q) => root.querySelectorAll(q), ref = (n) => $(`[data-r="${n}"]`);
   const screens = Object.fromEntries([...all('[data-screen]')].map((n) => [n.dataset.screen, n]));
-  const msg = $('.msg'), video = $('video'), hud = createHud(root), tour = createTour(root), gear = createGear(root, on), end = createEnd(root, doc);
+  const msg = $('.msg'), video = $('video'), hud = createHud(root), tour = createTour(root), flight = createFlight(root), gear = createGear(root, on), end = createEnd(root, doc);
   let timer = 0, rank = -1, linkText = null, now = '', lastTour = null;
   for (const n of Object.values(screens)) n.tabIndex = -1;
 
@@ -53,7 +54,7 @@ export function createUI(root, { teams, settings, on }) {
     for (const n of all('[data-act=sound]')) { n.innerHTML = icon(settings.sound ? 'loud' : 'mute'); n.setAttribute('aria-pressed', String(settings.sound)); }
     for (const [act, v] of [['level', settings.level], ['language', getLanguage()]]) for (const n of all(`[data-act=${act}]`)) n.setAttribute('aria-checked', String(n.dataset.v === String(v)));
     for (const n of all('[data-short]')) n.textContent = t(`short.${teams[n.dataset.short].id}`);
-    if (lastTour) { lastTour.level = settings.level; tour.render(lastTour, false); }
+    if (lastTour) { lastTour.level = settings.level; tour.render(lastTour); }
     gear.again(); hud.reset();
   }
   function show(name) {
@@ -79,14 +80,18 @@ export function createUI(root, { teams, settings, on }) {
   });
   doc.addEventListener('keydown', (e) => {
     if (e.code !== 'Escape') return;
-    if (now === 'how' || now === 'tour') on.home(); else if (now === 'gear' && !gear.inLobby) on.tour?.();
+    if (now === 'flight') on.land(); else if (now === 'how' || now === 'tour') on.home(); else if (now === 'gear' && !gear.inLobby) on.tour?.();
   });
   ref('paste').addEventListener('input', (e) => { const v = e.target.value.trim(); if (v.includes('~')) on.code(v); });
 
   const api = {
     video, show, texts, setTeams,
     menu({ stars = 0 } = {}) { const n = $('.menu .tally'); n.hidden = !stars; text(ref('menuStars'), `${stars}/${MAX_STARS}`); show('menu'); },
-    tour(o) { const first = show('tour'); lastTour = { ...o }; tour.render(lastTour, first); },
+    tour(o) { show('tour'); lastTour = { ...o }; tour.render(lastTour); },
+    get sight() { return tour.sight; }, // the free part of the tour screen, for the map
+    spots: tour.move,
+    flight(arena) { flight.open(arena, teams); show('flight'); },
+    fly: flight.update, // seconds of the flight
     gear(o) { gear.render(o, show('gear')); },
     champion(o) { end.champion(o); show('champion'); },
     // step: what the screen that connects two phones shows. qr = ready SVG from net/qr.js

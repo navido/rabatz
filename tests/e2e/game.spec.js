@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-const open = async (page, query = '') => { page.on('pageerror', (e) => { throw e; }); await page.goto(`/?quality=low&seed=5${query}`); await page.waitForSelector('html[data-ready]'); };
+const open = async (page, query = '') => { page.on('pageerror', (e) => { throw e; }); await page.goto(`/?quality=low&seed=5${query.includes('flight') ? '' : '&flight=0'}${query}`); await page.waitForSelector('html[data-ready]'); };
 const manual = (page) => page.evaluate(() => __game.manual(true));
 
-// menu -> tour -> gear -> match
-const solo = async (page, arena = 'dach') => { await page.locator('[data-act=solo]').tap(); await page.locator(`[data-act=arena][data-v=${arena}]`).tap(); await page.locator('[data-act=fight]').tap(); };
+// menu -> tour -> gear -> match. An arena is chosen on the map first, the card below opens it
+const enter = async (page, arena) => { await page.locator(`[data-act=spot][data-v=${arena}]`).tap(); await page.locator(`[data-act=arena][data-v=${arena}]`).tap(); };
+const closed = async (page, arena) => { await page.locator(`[data-act=spot][data-v=${arena}]`).tap(); await expect(page.locator(`[data-act=arena][data-v=${arena}]`)).toBeDisabled(); };
+const solo = async (page, arena = 'dach') => { await page.locator('[data-act=solo]').tap(); await enter(page, arena); await page.locator('[data-act=fight]').tap(); };
 const win = (page) => page.evaluate(() => { __game.state.score[0] = 9; __game.state.score[1] = 0; for (let i = 0; i < 90 && __game.mode === 'match'; i++) __game.run(1); });
 
 test('menu, language, help and a match against the computer', async ({ page }) => {
@@ -42,14 +44,34 @@ test('a match runs up to the final whistle, then a rematch', async ({ page }) =>
 
 test('tour: a win opens the next arena and gives gear, both are still there after a reload', async ({ page }) => {
   await open(page, '&seconds=2'); await manual(page); await page.locator('[data-act=solo]').tap();
-  await expect(page.locator('[data-act=arena][data-v=kuehl]')).toBeDisabled(); await page.locator('[data-screen=tour] [data-act=level][data-v="2"]').tap();
-  await page.locator('[data-act=arena][data-v=dach]').tap(); await page.locator('[data-act=fight]').tap(); await win(page);
+  await closed(page, 'kuehl'); await page.locator('[data-screen=tour] [data-act=level][data-v="2"]').tap();
+  await enter(page, 'dach'); await page.locator('[data-act=fight]').tap(); await win(page);
   await expect(page.locator('[data-screen=end]')).toBeVisible(); await expect(page.locator('[data-screen=end]')).toContainText('Kralle'); await expect(page.locator('[data-screen=end]')).toContainText('Schweißer');
   await page.locator('[data-act=next]').tap(); await page.locator('[data-act=wear][data-v=kralle]').tap(); expect(await page.evaluate(() => __game.tour.gear.boots)).toBe('kralle');
   await page.locator('[data-act=fight]').tap(); expect(await page.evaluate(() => { __game.run(2); return [__game.state.danger.kind, __game.mode]; })).toEqual(['ice', 'match']);
   await page.reload(); await page.waitForSelector('html[data-ready]'); await manual(page); await page.locator('[data-act=solo]').tap();
-  await expect(page.locator('[data-act=arena][data-v=kuehl]')).toBeEnabled(); await expect(page.locator('[data-act=arena][data-v=linie]')).toBeDisabled();
+  await expect(page.locator('[data-act=arena][data-v=kuehl]')).toBeEnabled(); await closed(page, 'linie');
   expect(await page.evaluate(() => [__game.tour.best, __game.tour.gear.boots])).toEqual([[3, 0, 0, 0, 0], 'kralle']);
+});
+
+test('map: the markers stand on the free part of the map, also on a small phone', async ({ page }) => {
+  for (const size of [{ width: 390, height: 844 }, { width: 360, height: 600 }]) {
+    await page.setViewportSize(size); await open(page); await manual(page); await page.locator('[data-act=solo]').tap(); await page.evaluate(() => __game.run(0.1));
+    const card = await page.locator('.site').boundingBox(), at = [];
+    for (const id of ['dach', 'kuehl', 'linie', 'schmelze', 'kanal']) at.push(await page.locator(`[data-act=spot][data-v=${id}]`).boundingBox());
+    for (const b of at) { expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(size.width); expect(b.y).toBeGreaterThan(50); expect(b.y + b.height).toBeLessThanOrEqual(card.y + 2); }
+    for (let i = 1; i < 5; i++) expect(at[i].y).toBeLessThan(at[i - 1].y); // from the bottom to the top
+  }
+});
+
+test('flight: the helicopter shows the arena, a tap or its end starts the match', async ({ page }) => {
+  await open(page, '&flight=1'); await manual(page); await solo(page);
+  const fly = (n) => page.evaluate((k) => { for (let i = 0; i < k; i++) __game.view.render(__game.state, 0.1); __game.run(0); return [__game.mode, __game.state.phase]; }, n);
+  await fly(5); await expect(page.locator('[data-card=place]')).toContainText('Dach 44'); expect((await fly(1))[0]).toBe('flight');
+  await fly(70); await expect(page.locator('[data-card=crews]')).toBeVisible(); await page.locator('[data-act=land]').tap(); expect(await page.evaluate(() => __game.mode)).toBe('match');
+  expect(await page.evaluate(() => { __game.run(3); return __game.state.phase; })).toBe('play');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await page.waitForSelector('html[data-ready]'); await manual(page); await solo(page);
+  expect((await fly(25))[0]).toBe('flight'); expect((await fly(8))[0]).toBe('match'); // a still picture for three seconds
 });
 
 test('a pause while charging does not throw the ball afterwards', async ({ page }) => {
@@ -63,9 +85,9 @@ test('a pause while charging does not throw the ball afterwards', async ({ page 
 test('champion: winning Kanal X shows the scene, all stars unlock black chrome', async ({ page }) => {
   await page.addInitScript(() => { if (!localStorage.getItem('rabatz-tour')) localStorage.setItem('rabatz-tour', JSON.stringify({ best: [3, 3, 3, 3, 0] })); });
   await open(page, '&seconds=2'); await manual(page); await page.locator('[data-act=solo]').tap(); await page.locator('[data-screen=tour] [data-act=level][data-v="2"]').tap();
-  await page.locator('[data-act=arena][data-v=kanal]').tap(); await page.locator('[data-act=fight]').tap(); await win(page);
+  await enter(page, 'kanal'); await page.locator('[data-act=fight]').tap(); await win(page);
   await expect(page.locator('[data-screen=champion]')).toBeVisible(); await page.evaluate(() => __game.run(1)); await page.locator('[data-act=crowned]').tap(); await expect(page.locator('[data-screen=end]')).toBeVisible();
-  await page.locator('[data-screen=end] [data-act=tour]').tap(); await page.locator('[data-act=arena][data-v=dach]').tap(); await page.locator('[data-act=look]').tap(); expect(await page.evaluate(() => __game.tour.look)).toBe(true);
+  await page.locator('[data-screen=end] [data-act=tour]').tap(); await enter(page, 'dach'); await page.locator('[data-act=look]').tap(); expect(await page.evaluate(() => __game.tour.look)).toBe(true);
 });
 
 test('broken progress gives a fresh start and keeps the language', async ({ page }) => {

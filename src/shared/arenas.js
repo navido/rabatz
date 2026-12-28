@@ -15,6 +15,8 @@ export const ARENAS = [
   { id: 'schmelze', crew: 'slag', danger: 'vents', coils: COILS, style: { dash: 2.2, pace: 0.93, pass: 0.7 }, gear: { armour: 'isolator' }, power: 'over', prize: 'schiene' },
   { id: 'kanal', crew: 'ratings', danger: 'show', coils: BESIDE_TRACK, style: { shot: 1.2, power: 1.4, keeper: 1.08 }, gear: { arm: 'schiene' }, power: 'jam', prize: 'beben' },
 ];
+// The colour of each arena on the map and on the cards.
+export const TINT = { dach: '#a07bff', kuehl: '#7fe0ff', linie: '#ffc53a', schmelze: '#ff7a33', kanal: '#ff4060' };
 export const ARENA_IDS = ARENAS.map((a) => a.id);
 export const arenaOf = (id) => ARENAS.find((a) => a.id === id) || ARENAS[0];
 
