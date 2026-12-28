@@ -155,3 +155,19 @@ test('inside a frame the game says why two phones do not work there', async ({ p
   const inside = page.frameLocator('iframe'); await inside.locator('[data-act=link]').tap();
   await expect(inside.locator('[data-screen=link]')).toContainText('Vorschau');
 });
+
+test('last shift: a thumb pushes the crew, pause, the end shows the gates, and the tour still works afterwards', async ({ page }) => {
+  await open(page, '&seconds=2'); await manual(page); await page.locator('[data-screen=menu] [data-act=shift]').tap();
+  await page.locator('[data-act=card][data-v=bank]').tap(); await expect(page.locator('[data-act=card][data-v=bank]')).toHaveAttribute('aria-checked', 'true');
+  await page.locator('[data-screen=shift] [data-act=shiftgo]').tap(); await page.evaluate(() => __game.run(0.5));
+  const cdp = await page.context().newCDPSession(page), touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 600, id: 1 }] });
+  await touch('touchStart', 200); await touch('touchMove', 120); await page.evaluate(() => __game.run(0.5)); await touch('touchEnd');
+  expect(await page.evaluate(() => [__game.shift.x < -1.5, __game.shift.card, __game.shift.balls.length > 0])).toEqual([true, 'bank', true]);
+  await page.locator('[data-act=shiftpause]').tap(); await expect(page.locator('[data-screen=pause]')).toBeVisible();
+  const t = await page.evaluate(() => { __game.run(1); return __game.shift.t; }); await page.locator('[data-act=resume]').tap(); expect(await page.evaluate(() => { __game.run(1); return __game.shift.t; })).toBeGreaterThan(t);
+  await page.evaluate(() => { __game.shift.n = 300; for (let i = 0; i < 40 && __game.shift.log.length < 1; i++) __game.run(1); __game.shift.n = 1; for (let i = 0; i < 100 && __game.shift.phase === 'play'; i++) __game.run(1); __game.run(2); });
+  await expect(page.locator('[data-screen=shiftend]')).toBeVisible(); await expect(page.locator('.path li.weak')).toHaveCount(1);
+  await page.locator('[data-screen=shiftend] [data-act=shiftgo]').tap(); expect(await page.evaluate(() => __game.shift.t)).toBeLessThan(1);
+  await page.locator('[data-act=shiftpause]').tap(); await page.locator('[data-screen=pause] [data-act=home]').tap();
+  await solo(page); await page.evaluate(() => __game.run(2)); expect(await page.evaluate(() => [__game.mode, __game.kind])).toEqual(['match', 'solo']);
+});

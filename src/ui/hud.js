@@ -17,7 +17,7 @@ const badge = (name) => `<div class="alarm ${name}" hidden>${DANGERS.map((k) => 
 export const HUD = `<div data-screen="hud" hidden><div class="volt l" data-kit="0"><i></i><b></b></div><div class="volt r" data-kit="1"><i></i><b></b></div>
   <div class="bar"><div class="tm" data-kit="0" data-short="0"></div><div class="n" data-r="s0">0</div><div class="ck" data-r="clock"></div><div class="n" data-r="s1">0</div><div class="tm" data-kit="1" data-short="1"></div></div>
   ${set('l')}${set('r')}<div class="fx c">${ring('wreck')}</div><div class="alarms">${badge('now')}${badge('soon')}</div>
-  <button type="button" class="pause" data-act="pause" data-l="pause">${icon('pause')}</button><canvas class="radar" width="120" height="216"></canvas><div class="msg" hidden></div></div>`;
+  <button type="button" class="pause" data-act="pause" data-l="pause">${icon('pause')}</button><canvas class="radar" width="120" height="216"></canvas></div><div class="msg" hidden></div>`;
 
 // What the badges say. now: the rule that holds, soon: the next one on Kanal X. Pure, so it can be tested.
 export function alarms(d) {

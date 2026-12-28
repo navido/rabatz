@@ -120,6 +120,25 @@ The tour starts on a 3D map of the neon city. The same city is the outside of al
 
 `main.js` stops the match for a moment after hard hits and slows it down after a goal, only when one person plays alone and without "reduced motion". The sim does not know about it. Phones that can vibrate do so.
 
+## Last shift
+
+A second game in the same program, a prototype with one level. `src/shift.js` connects its parts, `main.js` only switches it on. While it is on, the match stands still.
+
+| File | What |
+|---|---|
+| `shared/shift.js` | levels, weapons, cards. Only data |
+| `sim/shift.js` | `createShift({ level, card }) -> { state, plan, step({ x }), drainEvents() }`, `weakSpot(log, plan)` |
+| `view/shift.js` | a scene of its own: `view.shift(on)`, `view.renderShift(state, dt)`, `view.shiftEvent(e)` |
+| `ui/shift.js` | choice of a card, score, end with the gates |
+| `input/slide.js` | one thumb, keys or a gamepad -> `x` |
+| `scripts/shift.mjs` | plays a level in all ways |
+
+`d` is the way in front of the barricade (0 to 44), `x` is across (-5 to 5). The view turns them into its own x (`d - 22`) and z. The crew throws by itself. Gates come in pairs, and the crew takes the one it stands in front of. A gate with `per` rises when balls hit it, and stops them until it is full. Faster throws change the weapon: hand, sling, railgun. Balls of the railgun fly on through several foes.
+
+The critical path: `need` holds the usual force after each pair of gates on the ways that win. The end marks the pair where the crew was furthest below it. Every level has to pass `tests/unit/shift.test.js`: without a card at least three ways win and at most a quarter of them, standing still loses, and each card opens more ways. After a change of a level run `node scripts/shift.mjs [card]` and copy `need`.
+
+Things that happen: throw, bounce, ko, leak, charge, gate, weapon, crack, ping, open, boss, hit, plate, won, lost. `src/shift.js` gives them sounds of the match.
+
 ## Test parameters
 
 `?seed=5`, `?seconds=20`, `?quality=low`, `?flight=0` (no flight before a match), `?arena=kuehl` (starts "alone" there at once, even when it is closed), `?stats=1` (pictures per second). `window.__game` has `state`, `mode`, `manual(true)` and `run(seconds)`. `node scripts/balance.mjs` lets the computer play against itself.

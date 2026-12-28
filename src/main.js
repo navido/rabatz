@@ -14,6 +14,8 @@ import { nextArena } from './ui/tour.js';
 import { createView } from './view/index.js';
 import { createUI } from './ui/index.js';
 import { createInput } from './input/index.js';
+import { createSlide } from './input/slide.js';
+import { createShiftGame } from './shift.js';
 import { createAudio } from './audio/index.js';
 import { createLink, linkProblem } from './net/link.js';
 import { createLobby } from './net/lobby.js';
@@ -34,7 +36,7 @@ let tour = cleanTour(null);
 try { tour = cleanTour(JSON.parse(localStorage.getItem(TOUR))); } catch { /* private mode or broken data */ }
 const save = () => { try { localStorage.setItem(TOUR, JSON.stringify(tour)); } catch { /* private mode */ } };
 
-const root = document.getElementById('ui'), view = createView(document.getElementById('game')), audio = createAudio(), input = createInput(root);
+const root = document.getElementById('ui'), view = createView(document.getElementById('game')), audio = createAudio(), input = createInput(root), slide = createSlide(root);
 audio.setOn(settings.sound);
 
 // kind: 'demo' behind the menu, 'solo', 'host' and 'guest' = two phones
@@ -91,11 +93,12 @@ function wear({ gear, look }) {
   lobby.choose({ gear, look }); changed();
 }
 function pause(from) {
+  if (shift.on) { shift.pause(); return; }
   if (mode !== 'match') return;
   mode = 'pause'; input.setEnabled(false); audio.music(false); ui.show('pause'); buzz(0);
   if (from !== 'net') link?.send({ t: 'pause' });
 }
-function resume(from) { if (mode !== 'pause') return; if (match) match.state.charge = [0, 0]; /* no thumb is on the button any more, so nobody throws */ play(); if (from !== 'net') link?.send({ t: 'resume' }); }
+function resume(from) { if (shift.on) { shift.resume(); return; } if (mode !== 'pause') return; if (match) match.state.charge = [0, 0]; /* no thumb is on the button any more, so nobody throws */ play(); if (from !== 'net') link?.send({ t: 'resume' }); }
 function finish() {
   mode = 'end'; quiet();
   if (kind !== 'solo') { ui.end(state, me(), null); return; }
@@ -106,7 +109,7 @@ function finish() {
   if (done.news.champion) { stage('champion'); audio.event({ type: 'champion' }); ui.champion({ stars: stars(tour) }); } else showEnd();
 }
 function showEnd() { const { news } = result; if (news.gear.length || news.items.length) audio.event({ type: 'reward' }); else if (news.stars) audio.event({ type: 'star' }); ui.end(state, me(), result); }
-function home() { drop(); begin('demo', alone(lastOpen())); mode = 'menu'; quiet(); ui.menu({ stars: stars(tour) }); }
+function home() { shift.close(); drop(); begin('demo', alone(lastOpen())); mode = 'menu'; quiet(); ui.menu({ stars: stars(tour) }); }
 
 // Hard hits stop the picture for a moment, a goal is seen slowly. Only alone: two phones have to keep the same time.
 let still = 0, slowly = 0;
@@ -226,13 +229,17 @@ const ui = createUI(root, {
     link() { drop(); mode = 'link'; quiet(); const text = linkProblem(); ui.link(text ? { text } : { pick: true }); },
     host, join: () => join(), answer: () => scan('link.scan2', 'answer'), code: take,
     async copy() { try { await navigator.clipboard.writeText(code); ui.copied(); } catch { /* not allowed */ } },
+    shift() { drop(); mode = 'shift'; input.setEnabled(false); shift.open(); }, card: (v) => { shift.choose(v); audio.event({ type: 'click' }); }, shiftgo: () => shift.start(), shiftpause: () => pause(),
     how: () => ui.show('how'), home, pause: () => pause(), resume: () => resume(), again,
     settings() { audio.setOn(settings.sound); audio.event({ type: 'click' }); try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private mode */ } },
   },
 });
 input.onPause = () => pause();
+// "Last shift" is a game of its own. While it is on, the match behind the menu stands still.
+const shift = createShiftGame({ ui, view, audio, slide, buzz: (v) => { if (settings.sound) buzz(v); } });
 
 function advance(dt) {
+  if (shift.on) { shift.advance(dt); return; }
   if (mode === 'flight' || mode === 'pause' || (mode === 'end' && kind !== 'demo') || staged) return;
   if (kind === 'guest') {
     if (!state) return;
@@ -252,6 +259,7 @@ function labels() {
   input.label(t(ball ? 'act.pass' : 'act.switch'), t(ball ? 'act.shoot' : 'act.bump'));
 }
 function draw(dt) {
+  if (shift.on) { shift.draw(dt); return; }
   view.render(state, mode === 'pause' ? 0 : dt, { humans: kind === 'solo' ? [true, false] : kind === 'demo' ? [false, false] : [kind === 'host', kind === 'guest'] });
   if (mode === 'tour') ui.spots(view.spots);
   if (mode === 'flight') { const f = view.flight; ui.fly(f.t); audio.rotor(document.hidden ? 0 : view.calm ? 0 : f.t < INTRO.inside ? 1 : Math.max(0, 0.45 * (1 - (f.t - INTRO.inside) / 3))); if (f.done) land(); }
@@ -272,7 +280,7 @@ function frame(now) {
   const real = (now - before) / 1000; before = now;
   if (meter && real > 0) measure(real);
   if (manual) return;
-  if (!lowered && mode === 'match') { slow = Math.max(0, slow + (real > 1 / 40 && real < 0.3 ? real : -real)); if (slow > 3) { slow = 0; steps++; lowered = !view.lower(); } }
+  if (!lowered && (mode === 'match' || shift.playing)) { slow = Math.max(0, slow + (real > 1 / 40 && real < 0.3 ? real : -real)); if (slow > 3) { slow = 0; steps++; lowered = !view.lower(); } }
   if (mode === 'flight') { late = Math.max(0, late + (real > 1 / 40 && real < 0.3 ? real : -real)); if (late > 0.7) view.dry(); }
   const dt = mode === 'match' ? tempo(Math.min(0.1, real)) : Math.min(0.1, real);
   advance(dt); draw(dt);
@@ -291,7 +299,7 @@ requestAnimationFrame((n) => { before = n; frame(n); });
 
 // For tests and for looking into a running game.
 window.__game = {
-  get state() { return state; }, get mode() { return mode; }, get kind() { return kind; }, get code() { return code; }, get tour() { return tour; }, get lobby() { return lobby?.state; }, view,
+  get state() { return state; }, get mode() { return mode; }, get kind() { return kind; }, get code() { return code; }, get tour() { return tour; }, get lobby() { return lobby?.state; }, get shift() { return shift.state; }, view,
   manual(v) { manual = v; }, run(seconds) { for (let i = 0; i < seconds * 60; i++) advance(STEP + 1e-9); draw(STEP); },
 };
 document.documentElement.dataset.ready = '1';

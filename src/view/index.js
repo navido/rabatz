@@ -10,6 +10,7 @@ import { createPost } from './post.js';
 import { createStage } from './stage.js';
 import { createCity } from './city.js';
 import { WIDE, inside } from './flight.js';
+import { createShiftView } from './shift.js';
 import { INTRO } from '../shared/intro.js';
 import { createHolo, tintOf } from './holo.js';
 import { ARC, ARROW, BAR, BEAM, DASH, DIAMOND, DISC, R, RING, SHADE, STREAK, createFx } from './fx.js';
@@ -228,8 +229,16 @@ export function createView(canvas) {
     lamps(stage.name === 'champion' ? 0.55 : 1); fx.move(close); ballBox.visible = !stage.name; if (stage.name) holo.update(null); if (stage.name !== 'champion') homeSpots();
   }
 
+  let street = null; // the scene of "last shift", built when it is opened for the first time
   const view = {
     calm,
+    shift(on) { if (on && !street) street = createShiftView(calm); street?.clear(); },
+    shiftEvent(e) { street.event(e); },
+    renderShift(s, dt) {
+      dt = clamp(num(dt), 0, 0.1); renderer.info.reset(); street.update(s, dt, cam, W, H, lens, low > 0);
+      if (post.able && low < 2) post.render(street.scene, cam, 0, 0.6); else renderer.render(street.scene, cam);
+      calls = renderer.info.render.calls;
+    },
     // options: turned = seen from behind team 1, so that this team also plays upwards. humans = who has a marker
     render(s, dt, { humans = [true, false] } = {}) {
       dt = clamp(num(dt), 0, 0.1); clock += dt; fx.begin(); renderer.info.reset();
