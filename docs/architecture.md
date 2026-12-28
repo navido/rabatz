@@ -69,7 +69,7 @@ After `hi` both phones know the union of what is unlocked. The host picks the ar
 
 `view.setArena({ arena, teams, gear })`, `view.render(state, dt, { humans })`, `view.event(event)`, `view.setCamera({ turned })`, `view.stage(null | 'gear' | 'champion')`. `gear` shows one own clone from close up in the upper part of the screen, `champion` the own crew with its prize.
 
-`place.js` builds field, goals, walls, coils and crowd in the colours of the arena. `arenas/<id>.js` exports `{ theme, build(tools) }`: the theme holds the colours and may paint on the floor (`surface` or `floor`, `shine` = the part that glows), set its `gloss` and leave a `gate` open for the train. `build` adds what stands around the field to `tools.root` and returns `{ update(dt, { calm, low, state, clock, joy }), event(e) }`. `danger-ice.js`, `danger-train.js` and `danger-vents.js` draw the dangers, `update(dt, danger | null, { calm, low, state, clock })`. `effects.js` has mist, smoke, fire, sparks, rain and signs with one draw call each. `build` may take places out of `spots` (the crowd), but not add any. `setArena` disposes everything below `root`, so nothing else may hold on to graphics memory.
+`place.js` builds field, goals, walls, coils and crowd in the colours of the arena. Their shapes and the pictures of the floor are in `field.js`, because the city shows the same field again. `arenas/<id>.js` exports `{ theme, build(tools) }`: the theme holds the colours and may paint on the floor (`surface` or `floor`, `shine` = the part that glows), set its `gloss` and leave a `gate` open for the train. `build` adds what stands around the field to `tools.root` and returns `{ update(dt, { calm, low, state, clock, joy }), event(e) }`. `danger-ice.js`, `danger-train.js` and `danger-vents.js` draw the dangers, `update(dt, danger | null, { calm, low, state, clock })`. `effects.js` has mist, smoke, fire, sparks, rain and signs with one draw call each. `build` may take places out of `spots` (the crowd), but not add any. `setArena` disposes everything below `root`, so nothing else may hold on to graphics memory.
 
 `figure.js` builds the clones, `figure-gear.js` what they wear, `bones.js` their skeleton, `fx.js` rings, trails and sparks, `holo.js` the power-ups, `stage.js` the two scenes without a match, `post.js` the glow. A vertex colour from `glow()` in `geo.js` shines by itself. The movements (`anim*.js`) come from Handball Mega Spiel. With "reduced motion" (`calm`) there is no shaking and no flying parts. `lower()` makes the picture cheaper in two steps: first without shadows, then without the glow and with fewer pixels. It returns true while there is a next step. `view.calls` counts the draw calls of a whole picture.
 
@@ -81,7 +81,9 @@ The tour starts on a 3D map of the neon city. The same city is the outside of al
 |---|---|
 | `shared/intro.js` | times of the flight, `introStage(t) -> { card: 'place' or 'crews' or null, wipe: -1..1 or null }` |
 | `view/city-plan.js` | places of arenas, houses, river and line. No three.js |
-| `view/city-props.js` | one building per arena, train, helicopter |
+| `view/city-props.js`, `view/city-tower.js` | one building per arena, train, helicopter. The tower of Dach 44 has a file of its own |
+| `view/city-roof.js` | the field of Dach 44 in small on its tower, from the same code as the match (`field.js`, `arenas/dach.js`). Crowd and clones included |
+| `view/city-show.js` | what moves at the arenas: lifts, gates, train steam, molten metal, the eye of Kanal X. `GATES` says when a gate opens |
 | `view/city.js` | scene, shaders, camera of the map. Houses are one draw call, the shader draws their windows |
 | `view/city-life.js` | screens with adverts and flying cars, one draw call each |
 | `view/flight.js` | the path: `outside(arena, t)` in the city, `inside(arena, t)` over the field up to the match camera. No three.js |
@@ -92,11 +94,13 @@ The tour starts on a 3D map of the neon city. The same city is the outside of al
 
 - The camera of the map finds the nearest place that shows all five arenas in the free part of the screen (`box`).
 - The match exists during the flight, but it does not run. `main.js` starts it at the end or after a tap. A rematch and two phones have no flight.
-- With reduced motion there is one still picture for three seconds instead of the flight.
+- Every arena has a way of its own, a list of points in `flight.js`. The flight to Dach 44 ends exactly where the flight inside begins (`ROOF` in `city-plan.js` holds height and scale), so the small field turns into the real one. Whoever changes the roof or the field changes both at once.
+- In `city-show.js`, "always" is also on the map and "near" only in the flight to this arena. Lights of a closed arena are dim.
+- With reduced motion there is one still picture for three seconds instead of the flight, `STILL` says which.
 - `riverX()` stands in `city-plan.js` and again in the shader of the ground. Change both.
 - The flight has more light than the map: `mist` switches on the glow in the damp air. `city.reflect()` draws the city a second time for the wet streets. After the first `lower()` there is no reflection, and `view.dry()` switches it off when the flight is slow. The match keeps its quality.
 - The lens of the flight is wide (`WIDE`) and closes to the lens of the match.
-- A test checks that the path never touches a house or a screen.
+- Tests check that the path never touches a house, a screen or a building of an arena.
 
 ## UI
 
