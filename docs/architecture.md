@@ -22,6 +22,8 @@ x: along the field, -30 to 30. z: across, -16 to 16. y: up. Team 0 plays towards
 
     createMatch({ seed, humans: [bool, bool], level: 0..2, seconds, arena, gear: [set, set], items: [ids], weak: [bool, bool] }) -> { state, step(inputs), drainEvents() }
 
+The keeper: a throw at the body never flies through, only the wrecking ball does. At the edge of the reach chance decides. The longer a throw flies (`plan.read`, 0 to 1), the better the keeper reads it, so goals from far away are rare (`tests/unit/keeper.test.js`).
+
 A match with default settings must stay the same from change to change (`tests/unit/golden.test.js`). Whoever changes the rules on purpose writes the data again with `node tests/unit/data/write.mjs`. `weak` = this crew is a little weaker, after two defeats of the person. With an `arena` the crews take turns in who is asked first, so no side has an advantage, and the keeper fetches a ball that lies in the goal area.
 
 One `step` is 1/60 s. `a` and `b` count the presses of the buttons, so a lost packet never loses a press. `cleanInput` checks everything. `ai.js` moves every player whom no person controls. One runner goes at the ball, the others mark one opponent each: close to the own goal tight, far away from it as a zone further back. With the ball everybody takes the nearest free place and gets away from the marker. `dangers.js` runs ice, train, vents and the changing show.
