@@ -32,7 +32,7 @@ function floor(g, { W, H, X, Z, PX, r }) {
     if (q > 0.93) { g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + r() * T, y); g.lineTo(x + T * (0.3 + r() * 0.4), y + T * (0.3 + r() * 0.4)); g.lineTo(x + T, y + r() * T); g.stroke(); }
   }
   for (const s of [-1, 1]) { // bands of green mosaic along both walls
-    for (let x = 0; x < W; x += 14) for (let k = 0; k < 4; k++) { g.fillStyle = ['#1f5a47', '#2a6f58', '#184838', '#8a8a6c'][Math.floor(r() * 3.25)]; g.fillRect(x + 1, Z(s * 11.9) - 28 + k * 14 + 1, 12, 12); }
+    for (let x = 0; x < W; x += 14) for (let k = 0; k < 4; k++) { g.fillStyle = ['#1f5a47', '#2a6f58', '#184838', '#8a8a6c'][Math.floor(r() * 3.25)]; g.fillRect(x + 1, Z(s * (FIELD.z - 1.1)) - 28 + k * 14 + 1, 12, 12); }
     // studs that feet can feel, in front of the edge of the platform
     g.fillStyle = '#5f5c4c'; g.fillRect(X(s * 3) - 22, 0, 44, H); g.fillStyle = '#3f3c31'; for (let y = 6; y < H; y += 14) for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(X(s * 3) - 14 + k * 14, y, 4, 0, 7); g.fill(); }
   }

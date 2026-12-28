@@ -7,6 +7,7 @@ import { ARENA_IDS, arenaOf } from './shared/arenas.js';
 import { NO_GEAR, cleanGear } from './shared/gear.js';
 import { matchTeams } from './shared/teams.js';
 import { cleanTour, isHelped, isOpen, recordResult, stars, unlocked } from './shared/tour.js';
+import { canSave } from './shared/threat.js';
 import { VERSION } from './shared/version.js';
 import { NO_INPUT, cleanInput, createMatch } from './sim/index.js';
 import { createView } from './view/index.js';
@@ -105,7 +106,7 @@ function buzz(v) { try { navigator.vibrate?.(v); } catch { /* not allowed */ } }
 function happen(e) {
   view.event(e); if (kind === 'demo') return;
   ui.event(e, me()); audio.event(e); if (settings.sound && Object.hasOwn(BUZZ, e.type)) buzz(BUZZ[e.type]);
-  if (kind === 'solo' && !view.calm) { if (Object.hasOwn(HOLD, e.type)) still = Math.max(still, HOLD[e.type]); if (e.type === 'goal') slowly = state.winner === null ? 0.55 : 1.1; }
+  if (kind === 'solo' && !view.calm) { if (Object.hasOwn(HOLD, e.type)) still = Math.max(still, HOLD[e.type]); if (e.type === 'goal') slowly = state.winner === null ? 0.55 : 1.1; if (e.type === 'shot' && canSave(state, 0)) slowly = Math.max(slowly, 0.3); /* a moment to dive */ }
 }
 function tempo(dt) { // how much of this moment the match gets
   if (still > 0) { still -= dt; return dt * 0.06; }
@@ -138,7 +139,7 @@ function receive(role, d) {
   } else if (d.t === 'lobby') { if (mode === 'end' || kind === 'guest') openLobby(); } else if (d.t === 'pause') pause('net');
   else if (d.t === 'resume') resume('net');
   else if (role === 'host') {
-    if (d.t === 'i') { const i = cleanInput(d); if (i.a >= far.a && i.b >= far.b) far = i; }
+    if (d.t === 'i') { const i = cleanInput(d); if (i.a >= far.a && i.b >= far.b && i.c >= far.c) far = i; }
     if (d.t === 'again' && mode === 'end') again();
   } else {
     if (d.t === 'start') begin('guest', lobby.started(d));
@@ -238,7 +239,8 @@ function advance(dt) {
 }
 function labels() {
   const team = me(), ball = state.ball.owner !== null && state.controlled[team] === state.ball.owner;
-  input.label(t(ball ? 'act.pass' : 'act.switch'), t(ball ? 'act.shoot' : 'act.bump'));
+  input.label(t(ball ? 'act.pass' : 'act.switch'), t(ball ? 'act.shoot' : canSave(state, team) ? 'act.save' : 'act.bump'), t('act.sprint'));
+  input.tired(state.players[state.controlled[team]]?.tired > 0);
 }
 function draw(dt) {
   view.render(state, mode === 'pause' ? 0 : dt, { humans: kind === 'solo' ? [true, false] : kind === 'demo' ? [false, false] : [kind === 'host', kind === 'guest'] });

@@ -10,7 +10,7 @@ export function messageFor(e, me, teams) {
   const side = Number.isInteger(e.player) ? (e.player < PER_TEAM ? 0 : 1) : null, player = side === null ? null : teams[side]?.players[e.player % PER_TEAM];
   const crew = () => t(`team.${teams[e.team === 1 ? 1 : 0].id}`), rule = RULES.includes(e.kind);
   switch (e.type) {
-    case 'goal': return { text: t(e.points > 1 ? 'msg.goal2' : 'msg.goal'), sub: player ? t('msg.by', { name: player.name }) : crew(), ms: 2100, rank: 3 };
+    case 'goal': return { text: e.bank === true ? t('msg.bank', { n: e.points === 3 ? 3 : 2 }) : t(e.points > 1 ? 'msg.goal2' : 'msg.goal'), sub: player ? t('msg.by', { name: player.name }) : crew(), ms: 2100, rank: 3 };
     case 'golden': return { text: t('msg.golden'), ms: 2000, rank: 3 };
     case 'rabatz': return { text: t('msg.rabatz'), sub: crew(), ms: 1300, rank: 2 };
     case 'item': {

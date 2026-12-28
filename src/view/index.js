@@ -26,7 +26,7 @@ export function createView(canvas) {
   const sky = new THREE.HemisphereLight(); scene.add(sky);
   const sun = new THREE.DirectionalLight('#e6ecff', 1.25); // the lamps on the masts
   sun.position.set(-6, 28, 12); /* turns with the camera, or the wet floor would blind the guest */ sun.castShadow = true; sun.shadow.mapSize.set(2048, 1024); sun.shadow.bias = -0.002; sun.shadow.normalBias = 0.03;
-  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 18, bottom: -18, near: 2, far: 60 }); scene.add(sun);
+  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 20, bottom: -20, near: 2, far: 60 }); scene.add(sun);
   const post = createPost(renderer), spots = [0, 1].map(() => { const l = new THREE.PointLight('#fff', 1.1, 22, 1.6); scene.add(l); return l; });
   const homeSpots = () => spots.forEach((l, i) => l.position.set(i ? FIELD.x - 1 : 1 - FIELD.x, 4.6, 0)); homeSpots();
   let teams = null, place = null, figures = [], suits = null, built = '', printed = ''; // set by setArena
@@ -120,6 +120,7 @@ export function createView(canvas) {
 
       // ---- movement ----
       if (f.rush > 0) { const l = 0.24 * f.rush; for (const y of [0.35, 0.95, 1.6]) fx.line(STREAK, f.x - f.vx * l, y, f.z - f.vz * l, f.vx * l, 0, f.vz * l, y === 0.95 ? 0.55 : 0.3, y === 0.95 ? color : '#ffffff', 0.5 * f.rush); }
+      if (p.sprint > 0 && v > 3) for (const y of [0.4, 1.2]) fx.line(STREAK, f.x - f.vx * 0.2, y, f.z - f.vz * 0.2, f.vx * 0.2, 0, f.vz * 0.2, 0.3, y > 1 ? '#ffffff' : color, 0.7);
       if (f.gear.boots === 'sprinter' && v > 3) { const l = 0.05 + v * 0.013; fx.line(STREAK, f.x - f.vx * l, 0.2, f.z - f.vz * l, f.vx * l, 0.05, f.vz * l, 0.2, '#ffb347', 0.9); }
       const hard = Math.hypot(f.motion.push, f.motion.pull), feet = f.y < 0.1 && !lies;
       if (icy && feet && v > 2 && onIce(f.x, f.z)) { if (often(10 + hard * 9)) fx.spark(f.x + R(0.25), 0.1, f.z + R(0.25), f.vx * 0.4 + R(1.6), 1 + Math.random() * 1.8, f.vz * 0.4 + R(1.6), 0.07, 0.45, FROST[i % 3], 9); } else if (feet && v > 2.5 && hard > 2.6 && often(26)) fx.spark(f.x + R(0.2), 0.12, f.z + R(0.2), f.vx * 0.25 + R(0.6), 0.7 + Math.random() * 0.6, f.vz * 0.25 + R(0.6), 0.11, 0.35, '#6d7390', 1);
@@ -241,12 +242,14 @@ export function createView(canvas) {
       if (e.type === 'printed') { f.ready = false; fx.wave(x, z, 1.4, 0.7, color, { value: 0.25 }); for (let i = 0; i < (calm ? 0 : 24); i++) fx.spark(x + Math.cos(i) * 0.6, i * 0.09, z + Math.sin(i) * 0.6, 0, 1.5, 0, 0.09, 0.7, color, 0); }
       if (e.type === 'shot') { const power = num(e.power); if (power > 0.6) { fx.wave(ballAt.x, ballAt.z, 1 + power, 0.28, '#ffffff', { y: ballAt.y, value: 0.25 }); fx.burst(8, ballAt.x, ballAt.y, ballAt.z, 6, ['#ffffff', color], 0.07, 0.3); hit(0.25 + power * 0.2); } }
       if (e.type === 'dash') { fx.wave(f.x, f.z, 1.2, 0.25, color, { alpha: 0.7, value: 0.3 }); }
+      if (e.type === 'sprint') fx.wave(f.x, f.z, 1.1, 0.25, color, { alpha: 0.6, value: 0.25 });
+      if (e.type === 'sling') { fx.wave(x, z, 2.4, 0.35, '#2ff5d8', { value: 0.35 }); fx.burst(14, x, 0.7, z, 6, ['#2ff5d8', '#ffffff'], 0.09, 0.4); hit(0.25); }
       if (e.type === 'catch' && !f.y) fx.wave(f.x, f.z, 1.15, 0.25, color, { alpha: 0.6, value: 0.2, from: 0.6 });
       if (e.type === 'bounce') fx.wave(x, z, 0.8, 0.25, '#ffffff', { alpha: 0.35, value: 0.3 });
-      if (e.type === 'shock') { place.hit(x, z); fx.burst(26, x, 1, z, 6, ['#c9b5ff', '#8b5cff', '#ffffff'], 0.09, 0.5); for (let i = 0; i < 4; i++) fx.bolt(x + R(1.6), R(0.6) + 0.8, Math.abs(z) > 11 ? Math.sign(z) * 13 : z + R(1.6), f.x + R(0.2), 0.6 + i * 0.35, f.z + R(0.2), i % 2 ? '#ffffff' : '#b79bff', 0.4); hit(0.6); }
+      if (e.type === 'shock') { place.hit(x, z); fx.burst(26, x, 1, z, 6, ['#c9b5ff', '#8b5cff', '#ffffff'], 0.09, 0.5); for (let i = 0; i < 4; i++) fx.bolt(x + R(1.6), R(0.6) + 0.8, Math.abs(z) > FIELD.z - 2 ? Math.sign(z) * FIELD.z : z + R(1.6), f.x + R(0.2), 0.6 + i * 0.35, f.z + R(0.2), i % 2 ? '#ffffff' : '#b79bff', 0.4); hit(0.6); }
       if (e.type === 'wall') { place.hit(x, z); fx.burst(5, x, 0.8, z, 3, ['#8b5cff', '#ffffff'], 0.07, 0.35); }
       if (e.type === 'post') { place.hit(x, z); fx.burst(16, x, 1.2, z, 6, ['#ffd27a', '#ffffff'], 0.08, 0.4); fx.wave(x, z, 1.8, 0.3, '#ffd27a', { y: 1.2, value: 0.25 }); hit(0.45); }
-      if (e.type === 'coil') { place.coil(e.coil); fx.burst(24, ballAt.x, 1.5, ballAt.z, 5, [neon, '#ffab2e', '#ffffff'], 0.1); fx.wave(ballAt.x, ballAt.z, 3, 0.5, '#ffab2e'); for (let i = 0; i < 3; i++) fx.bolt(ballAt.x, 2.7, Math.sign(ballAt.z) * 14.2, ballAt.x + R(2), 0.4, ballAt.z + R(1.5), '#ffd98a', 0.4); hit(0.3); place.cheer(0.5); }
+      if (e.type === 'coil') { place.coil(e.coil); fx.burst(24, ballAt.x, 1.5, ballAt.z, 5, [neon, '#ffab2e', '#ffffff'], 0.1); fx.wave(ballAt.x, ballAt.z, 3, 0.5, '#ffab2e'); for (let i = 0; i < 3; i++) fx.bolt(ballAt.x, 2.7, Math.sign(ballAt.z) * (FIELD.z + 1.2), ballAt.x + R(2), 0.4, ballAt.z + R(1.5), '#ffd98a', 0.4); hit(0.3); place.cheer(0.5); }
       if (e.type === 'save' || e.type === 'block') { fx.burst(14, x, num(e.y, 1), z, 6, ['#ffffff', '#bfe9ff'], 0.09); fx.wave(x, z, 1.7, 0.3, '#bfe9ff', { y: num(e.y, 1), value: 0.25 }); hit(0.35); place.cheer(0.4); }
       if (e.type === 'item') power(e, x, z, neon, hit);
       if (e.type === 'quake') { fx.wave(x, z, 2, 0.45, '#ffb35c', { value: 0.55 }); fx.wave(x, z, 2.7, 0.6, '#ffffff', { alpha: 0.5, value: 0.12, wait: 0.06 }); fx.burst(18, x, 0.2, z, 5, ['#6d7390', '#4c5168', '#ffb35c'], 0.15, 0.5); hit(0.75); }

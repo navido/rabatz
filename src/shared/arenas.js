@@ -19,11 +19,11 @@ export const ARENA_IDS = ARENAS.map((a) => a.id);
 export const arenaOf = (id) => ARENAS.find((a) => a.id === id) || ARENAS[0];
 
 // ---- dangers. Everything is the same after a turn by 180 degrees, so no side has an advantage ----
-export const ICE = [{ x: 0, z: 0, rx: 4.2, rz: 3 }, { x: -11.5, z: 6.5, rx: 4, rz: 3 }, { x: 11.5, z: -6.5, rx: 4, rz: 3 }]; // ellipses
+export const ICE = [{ x: 0, z: 0, rx: 4.2, rz: 3 }, { x: -11.5, z: 7.5, rx: 4, rz: 3 }, { x: 11.5, z: -7.5, rx: 4, rz: 3 }]; // ellipses
 export const onIce = (x, z) => ICE.some((q) => ((x - q.x) / q.rx) ** 2 + ((z - q.z) / q.rz) ** 2 < 1);
 // The train drives along z at x = 0. danger.pos = z of its nose, danger.dir = 1 or -1
 export const TRAIN = { half: 1.6, length: 24, speed: 38, from: FIELD.z + 6, warn: 3, every: 25, calm: 4 };
-export const VENTS = [{ x: 0, z: -7.5 }, { x: 0, z: 7.5 }, { x: -10, z: -9 }, { x: 10, z: 9 }, { x: -10, z: 9 }, { x: 10, z: -9 }];
+export const VENTS = [{ x: 0, z: -8.5 }, { x: 0, z: 8.5 }, { x: -10, z: -10.5 }, { x: 10, z: 10.5 }, { x: -10, z: 10.5 }, { x: 10, z: -10.5 }];
 export const VENT = { r: 1.7, warn: 1.4, open: 0.8, pause: 2.8, damage: 30 }; // two opposite vents open together, one pair after the other
 export const SHOW = { every: 30, tell: 5, rules: ['ice', 'train', 'vents'] };
 // state.danger of a match: { kind, phase, t, mask, pos, dir, next, show }

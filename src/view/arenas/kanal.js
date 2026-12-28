@@ -36,7 +36,7 @@ function floor(g, { W, H, X, Z, PX, r }) {
   for (const s of [-1, 1]) { // badge and name, upright for the team that defends this half
     g.save(); g.translate(X(s * 7.4), Z(0)); g.rotate(s < 0 ? Math.PI / 2 : -Math.PI / 2);
     g.globalAlpha = 0.4; icon(g, 'logo', -PX * 4.4, 0, PX * 1.55, '#d9d9e4', '#000', '#c02a44'); g.font = `900 ${PX * 2.1}px "Arial Black",Impact,sans-serif`; g.textBaseline = 'middle'; g.fillStyle = '#d9d9e4'; g.fillText('KANAL X', -PX * 2.3, PX * 0.1, PX * 8.6); g.restore();
-    for (let i = 0; i < 22; i++) { g.globalAlpha = 0.6; g.fillStyle = i % 2 ? '#c9c9d6' : '#8e2438'; g.fillRect(X(-FIELD.x) + i * W / 22, Z(s * 12.6) - 12, W / 22, 24); g.globalAlpha = 1; }
+    for (let i = 0; i < 22; i++) { g.globalAlpha = 0.6; g.fillStyle = i % 2 ? '#c9c9d6' : '#8e2438'; g.fillRect(X(-FIELD.x) + i * W / 22, Z(s * (FIELD.z - 0.4)) - 12, W / 22, 24); g.globalAlpha = 1; }
   }
   g.lineWidth = 7; g.globalAlpha = 0.55; for (let i = 0; i < 34; i++) { g.save(); g.translate(r() * W, r() * H); g.rotate(r() * 6); g.strokeStyle = ['#e6e6ee', '#d0384f', '#39b7d8', '#e0b52f'][i % 4]; g.beginPath(); if (i % 3) { g.moveTo(-14, 0); g.lineTo(14, 0); g.moveTo(0, 0); g.lineTo(0, 17); } else { g.moveTo(-12, -12); g.lineTo(12, 12); g.moveTo(12, -12); g.lineTo(-12, 12); } g.stroke(); g.restore(); } g.globalAlpha = 1; // marks of tape: "stand here"
   g.strokeStyle = 'rgba(5,5,9,.75)'; g.lineWidth = 6; for (let i = 0; i < 7; i++) { let x = r() * W, y = r() < 0.5 ? 0 : H, a = y ? -1.57 : 1.57; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 26; k++) { a += (r() - 0.5) * 0.8; x += Math.cos(a) * 24; y += Math.sin(a) * 24; g.lineTo(x, y); } g.stroke(); } // cables

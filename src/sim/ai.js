@@ -1,13 +1,13 @@
 // The computer: all players without a person. It fills p.want and calls shoot, pass and dash of the match.
 import { TRAIN, VENT, VENTS } from '../shared/arenas.js';
-import { AREA, FIELD, PER_TEAM, STEP, attackDir } from '../shared/constants.js';
+import { AREA, FIELD, PER_TEAM, SLINGS, STEP, attackDir } from '../shared/constants.js';
 
 export const LEVELS = [ // easy, normal, hard
-  { pace: 0.72, dash: 0.4, think: 0.75, shot: 10, power: 0.3, press: 1, late: 1.5 },
-  { pace: 0.85, dash: 0.9, think: 0.55, shot: 11, power: 0.75, press: 1, late: 0.5 },
-  { pace: 0.96, dash: 1.8, think: 0.32, shot: 12.5, power: 1, press: 2, late: 0.2 },
+  { pace: 0.72, dash: 0.4, think: 0.75, shot: 10, power: 0.3, press: 1, late: 1.5, sprint: 0, bank: 0 },
+  { pace: 0.85, dash: 0.9, think: 0.55, shot: 11, power: 0.75, press: 1, late: 0.5, sprint: 0.3, bank: 0.25 },
+  { pace: 0.96, dash: 1.8, think: 0.32, shot: 12.5, power: 1, press: 2, late: 0.2, sprint: 0.6, bank: 0.35 },
 ];
-const MATE = { pace: 0.95, think: 0.35, late: 0.4 }; // the team-mates of a person
+const MATE = { pace: 0.95, think: 0.35, late: 0.4, sprint: 0, bank: 0 }; // the team-mates of a person
 
 function go(p, x, z, pace) {
   // around the goal areas, not into them
@@ -50,7 +50,7 @@ export function think(m) {
     const human = m.humans[team], Y = m.style[team], L = human ? MATE : levelOf(m, team), d = attackDir(team);
     const mine = b.team === team && (b.owner !== null || b.mode === 'pass'), runners = s.players.filter((p) => p.team === team && !p.keeper && p.down <= 0);
     const chasers = runners.slice().sort((u, v) => Math.hypot(u.x - b.x, u.z - b.z) - Math.hypot(v.x - b.x, v.z - b.z));
-    const lanes = [-8.5, 8.5, 0, -4.5, 4.5];
+    const lanes = [-10, 10, 0, -5, 5];
     let lane = 0;
     for (const p of runners) {
       if (human && s.controlled[team] === p.id) continue;
@@ -87,14 +87,17 @@ function carry(m, p, L, d) {
   // runs at the goal and gets out of the way
   let z = p.z * 0.75;
   if (threat && nearest < 4 && (threat.x - p.x) * d > -0.5) z += (p.z >= threat.z ? 1 : -1) * 3.4;
-  go(p, d * (FIELD.x - AREA - 0.2), Math.max(-11, Math.min(11, z)), L.pace);
-  if (p.plan.wind > 0) { p.plan.wind -= STEP; if (p.plan.wind <= 0) m.shoot(p, p.plan.aim, p.plan.power); return; }
+  // a catapult just ahead on the wing is worth the way
+  const sling = L.sprint > 0 && Math.abs(p.z) > 8 && SLINGS.find((q) => q.z * p.z > 0 && (q.x - p.x) * d > 0 && (q.x - p.x) * d < 6);
+  if (sling) go(p, sling.x, Math.sign(p.z) * (FIELD.z - 0.8), L.pace); else go(p, d * (FIELD.x - AREA - 0.2), Math.max(-12.5, Math.min(12.5, z)), L.pace);
+  if (p.plan.wind > 0) { p.plan.wind -= STEP; if (p.plan.wind <= 0) m.shoot(p, p.plan.aim, p.plan.power, p.plan.bank); return; }
   p.plan.t = (p.plan.t ?? L.think) - STEP;
   if (p.plan.t > 0) return;
   p.plan.t = L.think * rng.range(0.7, 1.3);
-  if (dist < L.shot && (nearest > 1.1 || rng.chance(0.5)) && rng.chance(0.75)) {
-    const aim = rng.chance(0.6) ? null : rng.range(-1, 1), power = s.over[p.team] > 0 ? 1 : rng.next() * L.power, wait = power * m.TUNE.charge * (m.st[p.team].charge - 1);
-    if (wait > 0 && s.over[p.team] <= 0) Object.assign(p.plan, { wind: wait, aim, power }); else m.shoot(p, aim, power); // a piece that charges longer costs the computer time, too
+  if ((dist > 12 || nearest < 3) && rng.chance(L.sprint)) m.sprint(p);
+  if (dist < L.shot * (Math.abs(p.z) > 11 && L.bank ? 1.3 : 1) && (nearest > 1.1 || rng.chance(0.5)) && rng.chance(0.75)) {
+    const aim = rng.chance(0.6) ? null : rng.range(-1, 1), power = s.over[p.team] > 0 ? 1 : rng.next() * L.power, bank = Math.abs(p.z) > 10.5 && rng.chance(L.bank), wait = power * m.TUNE.charge * (m.st[p.team].charge - 1);
+    if (wait > 0 && s.over[p.team] <= 0) Object.assign(p.plan, { wind: wait, aim, power, bank }); else m.shoot(p, aim, power, bank); // a piece that charges longer costs the computer time, too
     return;
   }
   if ((nearest < 2 && rng.chance(0.6)) || p.hold > 2.6 / m.style[p.team].pass || rng.chance(0.12 * m.style[p.team].pass)) m.pass(p);

@@ -59,6 +59,8 @@ export const SOUNDS = {
       s.roar(1.4, { v: 0.35, rate: 1.05, at: 0.1, a: 0.15 });
     },
   },
+  sprint: { g: 2, p: 1, max: 2, run: (s) => s.hiss(0.22, { f: 900, to: 2800, v: 0.2 }) },
+  sling: { g: 1.2, p: 3, max: 2, joy: 0.1, run: (s) => { s.tone(160, 0.28, { to: 760, type: 'sawtooth', v: 0.14 }); s.hiss(0.25, { f: 1200, to: 4200, v: 0.26 }); s.hit('slab', { v: 0.22, rate: 1.5 }); } },
   shock: { g: 1, p: 3, max: 2, joy: 0.12, run: (s) => { for (let i = 0; i < 6; i++) s.hiss(0.035, { f: 3000 + random() * 2500, v: 0.42, at: i * 0.05 }); s.tone(100, 0.32, { type: 'sawtooth', v: 0.18 }); s.tone(1500, 0.1, { to: 300, type: 'square', v: 0.05 }); } },
   printed: { g: 1.6, p: 1, max: 1, run: (s) => { for (let i = 0; i < 5; i++) s.tone(300 + i * 90, 0.05, { type: 'square', v: 0.04, at: i * 0.05 }); s.hiss(0.22, { f: 2200, to: 4200, v: 0.08, at: 0.02 }); } },
   wall: { g: 2.2, p: 1, max: 2, gap: 0.06, run: (s) => { s.hiss(0.09, { f: 3400, v: 0.26 }); s.tone(100, 0.14, { type: 'sawtooth', v: 0.12 }); } },
