@@ -190,7 +190,8 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     b.vx = dx / t; b.vz = dz / t; b.vy = (h - b.y) / t + TUNE.gravity * t / 2;
     b.tried = []; b.curl = 0;
     if (G.bend && !humans[p.team]) { b.curl = z > keeper.z ? 1 : -1; b.vz -= b.curl * G.bend * t / 2; } // the computer throws past the goal and bends the ball back
-    keeper.plan.guess = z - b.curl * Math.min(1.5, G.bend * t * t * 0.25) + rng.noise(0.5 + power * 0.35); // the keeper does not read every shot
+    const read = keeper.plan.read = clamp((t - 0.3) / 0.4, 0, 1); // the keeper does not read every shot, but the longer it flies, the better
+    keeper.plan.guess = z - (b.curl * Math.min(1.5, G.bend * t * t * 0.25) - rng.noise(0.5 + power * 0.35)) * (1 - read * 0.9);
     keeper.plan.wait = 0.09 + rng.next() * 0.08;
     say('shot', { player: p.id, power, far });
   }
@@ -444,7 +445,8 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
       if (b.tried.includes(p.id) || (oldX - p.x) * (b.x - p.x) > 0) return false; // only when the ball passes
       b.tried.push(p.id);
       const off = Math.abs(b.z - p.z);
-      if (off > 0.95 + big * 0.4 || !rng.chance(clamp((1.2 - speed / 52 - off * 0.45) * style[p.team].keeper * (weak[p.team] ? 0.85 : 1), 0.1, 0.92))) return false;
+      const read = num(p.plan.read), body = off < 0.45 && b.y < 2 && s.wreck <= 0, sure = rng.chance(clamp((1.2 - speed / 52 - off * 0.45) * style[p.team].keeper * (weak[p.team] ? 0.85 : 1) + read * 0.6, 0.1, 0.92 + read * 0.06));
+      if (off > 0.95 + big * 0.4 || !(body || sure)) return false; // nothing but the wrecking ball flies through the body
       s.stats[p.team].saves++; setAnim(p, 'save');
       say('save', { player: p.id, x: b.x, y: b.y, z: b.z });
       fill(p.team, 0.12);
