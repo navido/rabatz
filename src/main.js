@@ -4,11 +4,13 @@ import { STEP } from './shared/constants.js';
 import { inkOn } from './shared/color.js';
 import { detectLanguage, setLanguage, t } from './shared/i18n.js';
 import { ARENA_IDS, arenaOf } from './shared/arenas.js';
+import { INTRO } from './shared/intro.js';
 import { NO_GEAR, cleanGear } from './shared/gear.js';
 import { matchTeams } from './shared/teams.js';
 import { cleanTour, isHelped, isOpen, recordResult, stars, unlocked } from './shared/tour.js';
 import { VERSION } from './shared/version.js';
 import { NO_INPUT, cleanInput, createMatch } from './sim/index.js';
+import { nextArena } from './ui/tour.js';
 import { createView } from './view/index.js';
 import { createUI } from './ui/index.js';
 import { createInput } from './input/index.js';
@@ -38,7 +40,7 @@ audio.setOn(settings.sound);
 // kind: 'demo' behind the menu, 'solo', 'host' and 'guest' = two phones
 let kind = 'demo', mode = 'menu', match = null, state = null, rest = 0, sent = 0, manual = false;
 let fresh = []; // gear that was won since the game was opened
-let setup = null, arena = 'dach', staged = null, lobby = null, result = null; // setup: what the running match was started with
+let setup = null, arena = 'dach', sight = 'dach', staged = null, lobby = null, result = null; // setup: what the running match was started with
 let link = null, camera = null, code = '', step = '', far = NO_INPUT, got = 0, ticket = 0;
 
 const humans = () => (kind === 'demo' ? [false, false] : kind === 'solo' ? [true, false] : [true, true]);
@@ -51,7 +53,7 @@ function begin(next, what) {
   match = kind === 'guest' ? null : createMatch({ ...what, seed: Number(params.get('seed')) || (Math.random() * 2 ** 31) | 0, humans: humans(), level: kind === 'demo' ? 1 : settings.level, seconds: Number(params.get('seconds')) || undefined });
   if (match) state = match.state;
   stage(null); dress(what); view.setCamera({ turned: kind === 'guest' });
-  if (kind !== 'demo') play();
+  if (kind === 'solo' && what.flight) takeOff(); else if (kind !== 'demo') play();
 }
 function dress(what, swapped = false) {
   const pair = matchTeams(what.arena, what.looks), gear = what.gear || [], turn = (l) => (swapped ? [l[1], l[0]] : l);
@@ -59,12 +61,20 @@ function dress(what, swapped = false) {
   const c = pair[kind === 'guest' ? 1 : 0].color; input.color(c, inkOn(c));
 }
 function stage(name) { staged = name; view.stage(name); }
+// ---- the city: the map of the tour, and the flight into the arena before a match alone ----
+const map = () => ({ open: ARENA_IDS.map((id) => isOpen(tour, id)), won: tour.best.map((n) => n > 0), chosen: sight, color: matchTeams(sight)[0].color, box: ui.sight });
+function showTour() { ui.tour({ tour, level: settings.level, chosen: sight }); view.map(map()); draw(0); } // draws at once, so the markers stand on their places
+function takeOff() { // '?flight=0' leaves it out, for tests
+  if (params.get('flight') === '0') { play(); return; }
+  mode = 'flight'; sight = setup.arena; input.setEnabled(false); audio.unlock(); audio.place(setup.arena); audio.music(true); view.fly({ ...map(), box: null }); ui.flight(setup.arena);
+}
+function land() { if (mode !== 'flight') return; view.fly(null); audio.rotor(0); play(); }
 function play() { mode = 'match'; ui.show('hud'); input.setEnabled(true); audio.place(setup.arena); audio.music(true); if (document.hidden) pause(); }
 function quiet() { input.setEnabled(false); audio.place('menu'); audio.music(true); } // the calm tune of all screens without a match
 
 // ---- alone: tour -> gear -> match -> result -> gear of the next arena ----
 const alone = (id) => ({ arena: id, gear: [tour.gear, crewGear(id)], looks: [tour.look, false], items: unlocked(tour).items, weak: [false, isHelped(tour, id)] });
-function openTour() { const c = lastOpen(); if (setup.arena !== c || kind !== 'demo') begin('demo', alone(c)); stage(null); mode = 'tour'; quiet(); ui.tour({ tour, level: settings.level }); }
+function openTour() { const c = lastOpen(); if (setup.arena !== c || kind !== 'demo') begin('demo', alone(c)); mode = 'tour'; quiet(); sight = nextArena(tour, settings.level); stage('map'); showTour(); }
 const lastOpen = () => ARENA_IDS.filter((id) => isOpen(tour, id)).pop();
 function openGear(id) {
   if (!isOpen(tour, id)) return;
@@ -208,7 +218,8 @@ function again() {
 const ui = createUI(root, {
   teams: matchTeams('dach'), settings,
   on: {
-    solo: () => openTour(), tour: () => openTour(), arena: (id) => openGear(id), wear, fight: () => begin('solo', alone(arena)),
+    solo: () => openTour(), tour: () => openTour(), arena: (id) => openGear(id), wear, fight: () => begin('solo', { ...alone(arena), flight: true }), land,
+    spot(id) { sight = id; audio.event({ type: 'click' }); showTour(); },
     next: () => openGear(result?.next || arena), crowned() { stage(null); showEnd(); },
     place(id) { if (lobby) { lobby.place(id); changed(); } }, ready(v) { if (lobby) { lobby.ready(v); changed(); } },
     change() { if (!lobby) return; link?.send({ t: 'lobby' }); openLobby(); }, // other gear or arena before the next match of two phones
@@ -222,7 +233,7 @@ const ui = createUI(root, {
 input.onPause = () => pause();
 
 function advance(dt) {
-  if (mode === 'pause' || (mode === 'end' && kind !== 'demo') || staged) return;
+  if (mode === 'flight' || mode === 'pause' || (mode === 'end' && kind !== 'demo') || staged) return;
   if (kind === 'guest') {
     if (!state) return;
     drift(state, dt);
@@ -242,10 +253,12 @@ function labels() {
 }
 function draw(dt) {
   view.render(state, mode === 'pause' ? 0 : dt, { humans: kind === 'solo' ? [true, false] : kind === 'demo' ? [false, false] : [kind === 'host', kind === 'guest'] });
+  if (mode === 'tour') ui.spots(view.spots);
+  if (mode === 'flight') { const f = view.flight; ui.fly(f.t); audio.rotor(document.hidden ? 0 : view.calm ? 0 : f.t < INTRO.inside ? 1 : Math.max(0, 0.45 * (1 - (f.t - INTRO.inside) / 3))); if (f.done) land(); }
   if (mode === 'match') { ui.update(state, kind === 'guest'); labels(); audio.music(true, state.golden || state.clock < 20); audio.update(state, me()); } else audio.update();
 }
 
-let before = 0, slow = 0, lowered = params.get('quality') === 'low';
+let before = 0, slow = 0, late = 0, lowered = params.get('quality') === 'low';
 if (lowered) for (let i = 0; i < 3 && view.lower(); i++);
 const meter = params.has('stats') ? document.body.appendChild(document.createElement('pre')) : null;
 if (meter) meter.style.cssText = 'position:fixed;left:4px;bottom:4px;margin:0;padding:2px 5px;background:#000a;color:#fff;font:11px/1.3 monospace;pointer-events:none;z-index:99';
@@ -260,10 +273,11 @@ function frame(now) {
   if (meter && real > 0) measure(real);
   if (manual) return;
   if (!lowered && mode === 'match') { slow = Math.max(0, slow + (real > 1 / 40 && real < 0.3 ? real : -real)); if (slow > 3) { slow = 0; steps++; lowered = !view.lower(); } }
+  if (mode === 'flight') { late = Math.max(0, late + (real > 1 / 40 && real < 0.3 ? real : -real)); if (late > 0.7) view.dry(); }
   const dt = mode === 'match' ? tempo(Math.min(0.1, real)) : Math.min(0.1, real);
   advance(dt); draw(dt);
 }
-const resize = () => view.resize(window.innerWidth, window.innerHeight);
+const resize = () => { view.resize(window.innerWidth, window.innerHeight); if (mode === 'tour') view.map(map()); };
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 300));
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });

@@ -2,13 +2,16 @@
 
 Illegal clone handball in five arenas of a neon city. Five runners and a keeper per crew, electric walls, no referee. For adults: there is blood.
 
-- **Alone** on a tour against five crews: easy, pro or bloodbath
+- **Alone** on a tour against five crews: easy, pro or bloodbath. A 3D map of the city leads to the arenas, and a helicopter flies you in
 - **Two phones** in the same Wi-Fi or hotspot, directly connected with two QR codes, without a server
 
 Hold the phone upright. You always play upwards, also on the second phone. A match takes about three minutes.
 
 ## Rules
 
+- At every kick-off the ball shoots up in the middle. Whoever catches it has it.
+- Run straight ahead and you get faster, most of all with the ball. The turquoise slings at the side throw you along the field.
+- Point the stick at a side wall at an angle and pass: the ball bounces to a mate.
 - The ball overheats after 4 seconds in one hand.
 - Only a jump leads into the goal area. A goal from behind the dashed line counts 2.
 - A ram knocks an opponent down and costs armour. Whoever flies into the wall gets a shock.

@@ -3,7 +3,7 @@ import { COILS, FIELD } from './constants.js';
 
 const side = (list, s) => list.map((x) => ({ x: x * s, z: s * FIELD.z }));
 // The track crosses the field at x = 0, so no coil can stand there. Turned by 180 degrees both sides are the same.
-const BESIDE_TRACK = [...side([-16, -7, 8], 1), ...side([-16, -7, 8], -1)];
+const BESIDE_TRACK = [...side([-18, -7, 8], 1), ...side([-18, -7, 8], -1)];
 
 // style changes the numbers of the computer (sim/ai.js): pass, dash = how often. shot = from how far, power = how hard,
 // pace = how fast, wait = how far behind the ball the crew stays. keeper = factor for the reach of its keeper.
@@ -15,15 +15,17 @@ export const ARENAS = [
   { id: 'schmelze', crew: 'slag', danger: 'vents', coils: COILS, style: { dash: 2.2, pace: 0.93, pass: 0.7 }, gear: { armour: 'isolator' }, power: 'over', prize: 'schiene' },
   { id: 'kanal', crew: 'ratings', danger: 'show', coils: BESIDE_TRACK, style: { shot: 1.2, power: 1.4, keeper: 1.08 }, gear: { arm: 'schiene' }, power: 'jam', prize: 'beben' },
 ];
+// The colour of each arena on the map and on the cards.
+export const TINT = { dach: '#a07bff', kuehl: '#7fe0ff', linie: '#ffc53a', schmelze: '#ff7a33', kanal: '#ff4060' };
 export const ARENA_IDS = ARENAS.map((a) => a.id);
 export const arenaOf = (id) => ARENAS.find((a) => a.id === id) || ARENAS[0];
 
 // ---- dangers. Everything is the same after a turn by 180 degrees, so no side has an advantage ----
-export const ICE = [{ x: 0, z: 0, rx: 4.2, rz: 3 }, { x: -11.5, z: 6.5, rx: 4, rz: 3 }, { x: 11.5, z: -6.5, rx: 4, rz: 3 }]; // ellipses
+export const ICE = [{ x: 0, z: 0, rx: 4.2, rz: 3 }, { x: -13, z: 7.5, rx: 4, rz: 3 }, { x: 13, z: -7.5, rx: 4, rz: 3 }]; // ellipses
 export const onIce = (x, z) => ICE.some((q) => ((x - q.x) / q.rx) ** 2 + ((z - q.z) / q.rz) ** 2 < 1);
 // The train drives along z at x = 0. danger.pos = z of its nose, danger.dir = 1 or -1
 export const TRAIN = { half: 1.6, length: 24, speed: 38, from: FIELD.z + 6, warn: 3, every: 25, calm: 4 };
-export const VENTS = [{ x: 0, z: -7.5 }, { x: 0, z: 7.5 }, { x: -10, z: -9 }, { x: 10, z: 9 }, { x: -10, z: 9 }, { x: 10, z: -9 }];
+export const VENTS = [{ x: 0, z: -8.5 }, { x: 0, z: 8.5 }, { x: -10, z: -10.5 }, { x: 10, z: 10.5 }, { x: -10, z: 10.5 }, { x: 10, z: -10.5 }];
 export const VENT = { r: 1.7, warn: 1.4, open: 0.8, pause: 2.8, damage: 30 }; // two opposite vents open together, one pair after the other
 export const SHOW = { every: 30, tell: 5, rules: ['ice', 'train', 'vents'] };
 // state.danger of a match: { kind, phase, t, mask, pos, dir, next, show }

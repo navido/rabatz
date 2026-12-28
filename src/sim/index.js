@@ -5,23 +5,24 @@
 //   a, b  how often the button was pressed so far. A counter survives lost network packets, a single "pressed" would not
 //   hold  the B button is down
 import {
-  ARMOUR, AREA, COIL_REACH, FAR, FIELD, GOAL, GOLDEN_SECONDS, HOT, ITEMS, LEFT, MATCH_SECONDS, PER_TEAM, PRINT, RIGHT, STEP, WINDUP, attackDir, teamOf,
+  ARMOUR, AREA, BANK, COIL_REACH, FAR, FIELD, GOAL, GOLDEN_SECONDS, HOT, ITEMS, LEFT, MATCH_SECONDS, PER_TEAM, PRINT, RIGHT, SLING, SLINGS, STEP, WINDUP, attackDir, teamOf,
 } from '../shared/constants.js';
 import { PLAIN_STYLE, VENT, arenaOf } from '../shared/arenas.js';
 import { statsOf } from '../shared/gear.js';
 import { createRng } from './rng.js';
 import { createDangers } from './dangers.js';
-import { think } from './ai.js';
+import { go, think } from './ai.js';
 
 export const TUNE = {
   run: 8, carry: 7.4, accel: 40, slide: 6, ice: 13, dash: 15, dashTime: 0.24, dashRest: 0.95, reach: 0.95,
   down: 1.0, safe: 1.5, passSpeed: 23, shotMin: 20, shotMax: 34, charge: 0.7, gravity: 11,
   catch: 0.75, jumpTime: 0.55, volt: 7, itemTime: 7, keeperHold: 1.8,
   slam: 45, slamHot: 80, shock: 28, hit: 40, hard: 0.72, heal: 1.5,
+  runUp: 1.1, fast: 0.12, fastBall: 0.3, slingTime: 1.1, sling: 12, slingRun: 1.35, launch: 11,
   magnetTime: 5, pull: 60, jamTime: 5, wave: 6, airTime: 0.8, quakeHit: 10,
 };
 export const NO_INPUT = Object.freeze({ x: 0, z: 0, a: 0, b: 0, hold: false });
-const START = [[-25.8, 0], [-3.4, 0], [-6, -6.5], [-6, 6.5], [-13, -3.2], [-13, 3.2]];
+const START = [[1.2 - FIELD.x, 0], [-3.4, 0], [-6, -7.5], [-6, 7.5], [-13, -3.7], [-13, 3.7]];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const num = (v) => (Number.isFinite(v) ? v : 0);
@@ -48,12 +49,12 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     const max = ARMOUR * st[team].armour;
     players.push({
       id, team, keeper: id % PER_TEAM === 0, x: x * d, z: z * d, y: 0, vx: 0, vz: 0, face: d * Math.PI / 2, anim: 'idle', animT: 0,
-      down: 0, safe: 0, dash: 0, rest: 0, dx: d, dz: 0, jump: 0, act: null, hold: 0, block: 0, hp: max, max, air: 0, fresh: 0, ko: false, shocked: false, want: { x: 0, z: 0 }, plan: {},
+      down: 0, safe: 0, dash: 0, rest: 0, run: 0, sling: 0, dx: d, dz: 0, jump: 0, act: null, hold: 0, block: 0, hp: max, max, air: 0, fresh: 0, ko: false, shocked: false, want: { x: 0, z: 0 }, plan: {},
     });
   }
   const s = {
     phase: 'kickoff', t: 1.2, clock: seconds, golden: false, goldenT: 0, score: [0, 0], players,
-    ball: { x: 0, y: 1.2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, mode: 'loose', from: null, team: null, target: null, far: false, power: 0 },
+    ball: { x: 0, y: 0.16, z: 0, vx: 0, vy: 0, vz: 0, owner: null, mode: 'loose', from: null, team: null, target: null, far: false, power: 0, bank: 0, at: null },
     volt: [0, 0], rabatz: [0, 0], stim: [0, 0], oil: [0, 0], magnet: [0, 0], over: [0, 0], jam: [0, 0], wreck: 0, danger: null, item: null, nextItem: 6,
     controlled: [1, PER_TEAM + 1], charge: [0, 0], winner: null, stats: [{ slams: 0, kos: 0, saves: 0, coils: 0 }, { slams: 0, kos: 0, saves: 0, coils: 0 }],
   };
@@ -63,13 +64,14 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
   const foes = (p) => players.filter((q) => q.team !== p.team);
   const ownGoal = (team) => -attackDir(team) * FIELD.x;
   const canAct = (p) => p.down <= 0 && !p.act && p.jump <= 0 && p.dash <= 0;
+  const openness = (q) => foes(q).reduce((l, f) => (f.keeper || f.down > 0 ? l : Math.min(l, Math.hypot(f.x - q.x, f.z - q.z))), 5); // metres to the nearest opponent, 5 = free
   const goalDist = (p, team) => Math.hypot(p.x - attackDir(team) * FIELD.x, p.z);
   // Who is asked first has a small advantage, for example at a catch. So the crews take turns from step to step. Without an arena everything is exactly as in 0.1.
   const back = [...players.slice(PER_TEAM), ...players.slice(0, PER_TEAM)], fair = arena !== undefined;
-  let swap = false;
+  let swap = false, launched = false; // launched: the ball from the hatch is still free
   const inTurn = () => (swap ? back : players), teams = () => (swap ? [1, 0] : [0, 1]);
   const turned = (id) => (id + PER_TEAM) % (PER_TEAM * 2);
-  const m = { s, rng, teams, level, humans, foes, mates, goalDist, canAct, shoot, pass, dash, TUNE, st, style, weak };
+  const m = { s, rng, teams, level, humans, foes, mates, goalDist, canAct, openness, shoot, pass, dash, TUNE, st, style, weak };
   const dangers = createDangers(s, place.danger, rng, { say, scrap: (p, by) => hurt(p, Infinity, p.down > 0 ? 1 - p.team : null, by), launch });
 
   function fill(team, amount) {
@@ -77,24 +79,28 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     s.volt[team] = Math.min(1, s.volt[team] + amount);
     if (s.volt[team] >= 1) { s.volt[team] = 0; s.rabatz[team] = TUNE.volt; say('rabatz', { team }); }
   }
-  const speedOf = (p) => (b.owner === p.id ? TUNE.carry : TUNE.run) * (s.rabatz[p.team] > 0 ? 1.18 : 1) * (s.stim[p.team] > 0 ? 1.25 : 1) * st[p.team].speed;
+  // Whoever runs straight ahead gets faster, most of all with the ball. A sharp turn, a stop or a fall costs the run-up.
+  const hurry = (p) => (p.sling > 0 ? TUNE.slingRun : 1 + p.run * (b.owner === p.id ? TUNE.fastBall : TUNE.fast));
+  const speedOf = (p) => (b.owner === p.id ? TUNE.carry : TUNE.run) * (s.rabatz[p.team] > 0 ? 1.18 : 1) * (s.stim[p.team] > 0 ? 1.25 : 1) * hurry(p) * st[p.team].speed;
   const gripOf = (p) => (st[p.team].grip ? TUNE.accel : s.oil[p.team] > 0 ? TUNE.slide : dangers.icy(p.x, p.z) ? TUNE.ice : TUNE.accel);
 
   function setAnim(p, anim) { if (p.anim !== anim) { p.anim = anim; p.animT = 0; } }
   function give(p) {
     const old = b.from, passed = b.mode === 'pass' && old !== null && old !== p.id && teamOf(old) === p.team;
+    const banked = passed && b.bank === 2;
     const stolen = b.team !== null && b.team !== p.team;
-    Object.assign(b, { owner: p.id, mode: 'held', team: p.team, target: null, vx: 0, vy: 0, vz: 0 });
-    p.hold = 0; p.plan.wind = 0;
+    Object.assign(b, { owner: p.id, mode: 'held', team: p.team, target: null, bank: 0, vx: 0, vy: 0, vz: 0 });
+    p.hold = 0; p.plan.wind = 0; launched = false;
     say('catch', { player: p.id });
-    if (passed && !p.keeper) fill(p.team, 0.05);
+    if (passed && !p.keeper) fill(p.team, banked ? 0.12 : 0.05);
+    if (banked) say('bank', { player: p.id });
     if (stolen && !p.keeper) say('steal', { team: p.team, player: p.id });
     s.charge[p.team] = 0;
     s.controlled[p.team] = p.id;
     if (stolen) pickNearest(1 - p.team);
   }
   function release(p, mode) {
-    Object.assign(b, { owner: null, mode, from: p.id, team: p.team, target: null });
+    Object.assign(b, { owner: null, mode, from: p.id, team: p.team, target: null, bank: 0 });
     b.x = p.x + Math.sin(p.face) * 0.4; b.z = p.z + Math.cos(p.face) * 0.4; b.y = p.y + 1.7;
     p.block = 0.3; p.hold = 0;
   }
@@ -114,33 +120,47 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     if (best) s.controlled[team] = best.id;
   }
 
+  const EDGE = FIELD.z - 0.16;
+  // The way across the field of a ball that goes from z over a side wall to z2. Behind the wall it is slower, so this part counts longer.
+  const overWall = (z, z2, side) => side * ((EDGE - side * z) + (EDGE - side * z2) / BANK);
   // x, z: direction of the stick. A mate in this direction gets the ball, otherwise it flies freely, for example at a coil.
+  // A mate can also get it over a side wall: with the stick towards the wall, or when somebody stands in the direct way.
   function pass(p, x = 0, z = 0) {
     if (b.owner !== p.id || !canAct(p)) return false;
     const aimed = Math.hypot(x, z) > 0.35;
-    let to = null, best = -Infinity;
+    let to = null, best = -Infinity, wall = 0;
     for (const q of mates(p)) {
       if (q.down > 0) continue;
       const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1;
       let score = -d * 0.08 + dx * attackDir(p.team) * 0.05;
       if (aimed) { const c = (dx * x + dz * z) / (d * Math.hypot(x, z)); if (c < 0.72) continue; score += c * 4; }
+      if (!aimed) score += openness(q) * 0.25;
       for (const f of foes(p)) { // somebody in the way
         const u = clamp(((f.x - p.x) * dx + (f.z - p.z) * dz) / (d * d), 0, 1), off = Math.hypot(p.x + dx * u - f.x, p.z + dz * u - f.z);
         if (off < 1.1) score -= aimed ? 0.3 : 1.2;
       }
-      if (score > best) { best = score; to = q; }
+      if (score > best) { best = score; to = q; wall = 0; }
+    }
+    for (const q of mates(p)) for (const side of [-1, 1]) {
+      if (q.down > 0) continue;
+      const dx = q.x - p.x, dz = overWall(p.z, q.z, side), d = Math.hypot(dx, dz);
+      if (d > 24 || Math.abs(dx) < 2) continue;
+      let score = -d * 0.08 + dx * attackDir(p.team) * 0.05 - (aimed ? 0.5 : 0.6 - openness(q) * 0.25);
+      if (aimed) { const c = (dx * x + dz * z) / (d * Math.hypot(x, z)); if (c < 0.85) continue; score += c * 4; }
+      if (score > best) { best = score; to = q; wall = side; }
     }
     if (!to && !aimed) return false;
     const speed = TUNE.passSpeed;
     let dx = x, dz = z, d = 13;
     if (to) {
-      const t = Math.hypot(to.x - p.x, to.z - p.z) / speed; // where the mate will be
-      dx = to.x + to.vx * t * 0.8 - p.x; dz = to.z + to.vz * t * 0.8 - p.z; d = Math.hypot(dx, dz) || 1;
+      const t = Math.hypot(to.x - p.x, wall ? overWall(p.z, to.z, wall) : to.z - p.z) / speed; // where the mate will be
+      dx = to.x + to.vx * t * 0.8 - p.x; dz = to.z + to.vz * t * 0.8; dz = wall ? overWall(p.z, clamp(dz, -EDGE, EDGE), wall) : dz - p.z; d = Math.hypot(dx, dz) || 1;
     }
     const l = Math.hypot(dx, dz) || 1;
     p.face = Math.atan2(dx, dz);
     release(p, 'pass');
-    b.vx = dx / l * speed; b.vz = dz / l * speed;
+    b.vx = dx / l * speed; b.vz = dz / l * speed; b.bank = wall ? 1 : 0;
+    b.at = wall ? { x: p.x + dx, z: clamp(to.z + to.vz * l / speed * 0.8, -EDGE, EDGE) } : null; // where the mate meets it
     b.vy = TUNE.gravity * (d / speed) / 2 - 0.35 / Math.max(0.2, d / speed);
     if (to) { b.target = to.id; if (!to.keeper) s.controlled[p.team] = to.id; }
     p.act = { type: 'pass', t: 0 }; setAnim(p, 'pass'); p.animT = 0;
@@ -182,6 +202,15 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     setAnim(p, 'tackle'); p.animT = 0;
     say('dash', { player: p.id });
     return true;
+  }
+
+  // A catapult in the wall throws a runner along the field: the way they run, or forward.
+  function sling(p) {
+    if (p.keeper || p.down > 0 || p.jump > 0 || p.dash > 0 || p.sling > 0.3 || s.phase !== 'play' || FIELD.z - Math.abs(p.z) > SLING.reach) return;
+    if (!SLINGS.some((q) => q.z * p.z > 0 && Math.abs(q.x - p.x) < SLING.half)) return;
+    const way = Math.abs(p.want.x) > 0.3 ? Math.sign(p.want.x) : attackDir(p.team);
+    p.sling = TUNE.slingTime; p.vx = way * TUNE.sling; p.vz = 0;
+    say('sling', { player: p.id, x: p.x, z: p.z });
   }
 
   // Takes armour away. At zero the clone is scrap: the body is gone and a new one is being printed.
@@ -249,6 +278,7 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     const a = input.a > last.a, bb = input.b > last.b;
     last.a = Math.max(last.a, input.a); last.b = Math.max(last.b, input.b);
     p.want.x = input.x; p.want.z = input.z;
+    if (b.mode === 'pass' && b.bank && b.target === p.id) go(p, b.at.x, b.at.z, 1); // the stick still points at the wall, so the mate finds the ball alone
     if (s.phase !== 'play') { s.charge[team] = 0; return; }
     if (b.mode === 'shot' && b.team === team) b.vz += input.z * st[team].bend * STEP; // Drall: the stick bends the ball
     if (b.owner === p.id) {
@@ -270,10 +300,16 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
   }
 
   function movePlayer(p) {
-    for (const k of ['down', 'safe', 'rest', 'block', 'air', 'fresh']) if (p[k] > 0) p[k] = Math.max(0, p[k] - STEP);
+    for (const k of ['down', 'safe', 'rest', 'block', 'air', 'fresh', 'sling']) if (p[k] > 0) p[k] = Math.max(0, p[k] - STEP);
     p.animT += STEP;
     if (p.ko) { if (p.down <= 0) printed(p); return; }
     if (p.down <= 0) p.hp = Math.min(p.max, p.hp + TUNE.heal * STEP);
+    { // the run-up
+      const v = Math.hypot(p.vx, p.vz), w = Math.hypot(p.want.x, p.want.z), free = p.down <= 0 && p.dash <= 0 && !p.act && p.jump <= 0;
+      const straight = free && w > 0.6 && v > 3.5 && (p.vx * p.want.x + p.vz * p.want.z) / (v * w) > 0.92;
+      p.run = straight ? Math.min(1, p.run + STEP / TUNE.runUp) : p.jump > 0 ? p.run : Math.max(0, p.run - STEP / 0.2);
+      if (p.down > 0) p.sling = 0;
+    }
     if (p.act) {
       p.act.t += STEP;
       if (p.act.type === 'shoot' && !p.act.done && p.act.t >= WINDUP) { p.act.done = true; if (b.owner === p.id) letFly(p); }
@@ -295,13 +331,14 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
       else if (!p.act && b.owner !== p.id) p.face = Math.atan2(b.x - p.x, b.z - p.z);
     }
     p.x += p.vx * STEP; p.z += p.vz * STEP;
+    sling(p);
     // the walls throw everybody back
     const ex = FIELD.x - 0.45, ez = FIELD.z - 0.45;
     if (Math.abs(p.x) > ex) { p.x = Math.sign(p.x) * ex; p.vx *= -0.7; shock(p); }
     if (Math.abs(p.z) > ez) { p.z = Math.sign(p.z) * ez; p.vz *= -0.7; shock(p); }
     if (!p.keeper && p.jump <= 0) for (const g of [-1, 1]) { // nobody runs into a goal area, only a jump leads there
       const dx = p.x - g * FIELD.x, dz = p.z, d = Math.hypot(dx, dz);
-      if (d < AREA) { const k = Math.min(AREA - d, 7 * STEP) / (d || 1); p.x += (d ? dx : -g) * k; p.z += dz * k; }
+      if (d < AREA) { const into = Math.max(0, -(p.vx * dx + p.vz * dz) / (d || 1)), k = Math.min(AREA - d, (7 + into) * STEP) / (d || 1); /* however fast somebody runs */ p.x += (d ? dx : -g) * k; p.z += dz * k; }
     }
     if (p.down <= 0 && !p.act && p.dash <= 0 && p.jump <= 0 && p.anim !== 'save') setAnim(p, s.phase === 'play' || s.phase === 'kickoff' ? (Math.hypot(p.vx, p.vz) > 0.6 ? (b.owner === p.id ? 'dribble' : 'run') : 'idle') : p.anim);
   }
@@ -372,12 +409,14 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     if (b.vy === 0) { const k = Math.exp(-STEP * (icy ? 0.15 : 0.9)); b.vx *= k; b.vz *= k; }
     if (Math.abs(b.z) > FIELD.z - r) {
       const side = Math.sign(b.z), v = Math.abs(b.vz);
-      b.z = side * (FIELD.z - r); b.vz *= -0.8;
+      b.z = side * (FIELD.z - r); b.vz *= -BANK;
+      const bank = b.mode === 'pass' && b.bank === 1; if (bank) b.bank = 2; // a pass over the wall flies on to its mate
       const coil = COILS.findIndex((q) => q.z * side > 0 && Math.abs(q.x - b.x) < COIL_REACH + r - 0.16);
-      if (coil >= 0 && v > 4 && s.phase === 'play' && b.team !== null) { s.stats[b.team].coils++; say('coil', { coil, team: b.team }); fill(b.team, 0.3); b.vz *= 1.25; b.vy = 4; } else if (v > 2) say('wall', { x: b.x, z: b.z });
-      if (b.mode !== 'shot') { b.mode = 'loose'; b.target = null; }
+      if (coil >= 0 && v > 4 && s.phase === 'play' && b.team !== null) { s.stats[b.team].coils++; say('coil', { coil, team: b.team }); fill(b.team, 0.3); if (!bank) { b.vz *= 1.25; b.vy = 4; } } else if (v > 2) say('wall', { x: b.x, z: b.z });
+      if (b.mode !== 'shot' && !bank) { b.mode = 'loose'; b.target = null; }
     }
-    if (s.phase === 'play') for (const p of inTurn()) if (tryCatch(p, oldX)) return;
+    // the ball from the hatch falls between two runners, so chance decides who is asked first
+    if (s.phase === 'play') for (const p of launched ? (rng.chance(0.5) ? back : players) : inTurn()) if (tryCatch(p, oldX)) return;
     if (Math.abs(b.x) > FIELD.x - r) {
       const g = Math.sign(b.x), inside = Math.abs(b.z) < GOAL.half && b.y < GOAL.height;
       if (inside && s.phase === 'play') { goal(g > 0 ? LEFT : RIGHT); return; }
@@ -443,18 +482,17 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     say('goal', { team, points, player: scorer });
     for (const p of players) { p.act = null; p.dash = 0; p.want.x = p.want.z = 0; if (p.down <= 0) { setAnim(p, p.team === team ? 'cheer' : 'sad'); } }
     if (s.golden) s.winner = team;
-    b.team = 1 - team; b.mode = 'loose';
+    b.team = null; b.mode = 'loose';
   }
-  function kickoff(team) { // team = who gets the ball, null = a ball thrown up in the middle
+  function kickoff() { // nobody gets the ball: the middle of the floor shoots it up, and both crews fight for it
     s.phase = 'kickoff'; s.t = 1;
     for (const p of players) {
       const d = attackDir(p.team), [x, z] = START[p.id % PER_TEAM];
-      Object.assign(p, { x: x * d, z: z * d, y: 0, vx: 0, vz: 0, face: d * Math.PI / 2, down: 0, safe: 0, dash: 0, rest: 0, jump: 0, act: null, hold: 0, block: 0, plan: {}, shocked: false, hp: p.ko ? p.max : p.hp, ko: false, air: 0, fresh: 0 });
+      Object.assign(p, { x: x * d, z: z * d, y: 0, vx: 0, vz: 0, face: d * Math.PI / 2, down: 0, safe: 0, dash: 0, rest: 0, run: 0, sling: 0, jump: 0, act: null, hold: 0, block: 0, plan: {}, shocked: false, hp: p.ko ? p.max : p.hp, ko: false, air: 0, fresh: 0 });
       setAnim(p, 'idle');
     }
-    Object.assign(b, { x: 0, y: 1.2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, mode: 'loose', from: null, team: null, target: null, far: false });
+    Object.assign(b, { x: 0, y: 0.16, z: 0, vx: 0, vy: 0, vz: 0, owner: null, mode: 'loose', from: null, team: null, target: null, far: false, bank: 0 });
     dangers.kickoff();
-    if (team !== null) { const p = players[team * PER_TEAM + 1]; p.x = -attackDir(team) * 0.6; b.owner = p.id; b.team = team; b.mode = 'held'; }
     s.controlled = [1, PER_TEAM + 1];
   }
 
@@ -480,7 +518,7 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
       return;
     }
     s.nextItem -= STEP;
-    if (s.nextItem <= 0) { s.item = { kind: rng.pick(kinds), x: rng.range(-14, 14), z: rng.range(-9, 9), t: 0 }; say('itemUp', { kind: s.item.kind }); }
+    if (s.nextItem <= 0) { s.item = { kind: rng.pick(kinds), x: rng.range(-16, 16), z: rng.range(-11, 11), t: 0 }; say('itemUp', { kind: s.item.kind }); }
   }
 
   function finish() {
@@ -492,8 +530,8 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
 
   function step(inputs = []) {
     if (s.phase === 'end') { for (const p of players) p.animT += STEP; return; }
-    if (s.phase === 'kickoff') { s.t -= STEP; if (s.t <= 0) { s.phase = 'play'; if (b.owner === null) b.vy = 7.5; say('start', {}); } }
-    if (s.phase === 'goal') { s.t -= STEP; if (s.t <= 0) { if (s.winner !== null || (!s.golden && s.clock <= 0 && s.score[0] !== s.score[1])) finish(); else kickoff(b.team); if (s.phase === 'end') return; } }
+    if (s.phase === 'kickoff') { s.t -= STEP; if (s.t <= 0) { s.phase = 'play'; b.vy = TUNE.launch; b.vx = rng.noise(0.6); b.vz = rng.noise(1.4); say('start', {}); say('launch', {}); launched = true; } }
+    if (s.phase === 'goal') { s.t -= STEP; if (s.t <= 0) { if (s.winner !== null || (!s.golden && s.clock <= 0 && s.score[0] !== s.score[1])) finish(); else kickoff(); if (s.phase === 'end') return; } }
     for (const team of [0, 1]) for (const k of ['rabatz', 'stim', 'oil', 'magnet', 'over', 'jam']) s[k][team] = Math.max(0, s[k][team] - STEP);
     s.wreck = Math.max(0, s.wreck - STEP);
     if (fair) swap = !swap;

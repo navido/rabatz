@@ -44,8 +44,8 @@ export const ICON_IDS = Object.keys(DRAW);
 export const icon = (id) => `<svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${Object.hasOwn(DRAW, id) ? DRAW[id] : ''}</svg>`;
 export const dangerIcon = (danger) => danger || 'walls';
 
-// One colour and one picture per arena, both only for the cards. Drawn on 200 x 100, the right side matters.
-export const TINT = { dach: '#a07bff', kuehl: '#7fe0ff', linie: '#ffc53a', schmelze: '#ff7a33', kanal: '#ff4060' };
+export { TINT } from '../shared/arenas.js';
+// One picture per arena, only for the cards. Drawn on 200 x 100, the right side matters.
 const rows = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
 const PICTURE = {
   dach: F('M60 100V62h18V44h14v56zM98 100V30h8V12h2v18h16v70zM130 100V52h22v48zM156 100V20h12l10 10v70zM182 100V48h18v52z') + `<g fill="#0a0816" opacity=".75">${rows(6, (i) => `<path d="M103 ${38 + i * 10}h5v4h-5zM113 ${38 + i * 10}h5v4h-5zM161 ${38 + i * 10}h4v4h-4zM169 ${38 + i * 10}h4v4h-4z"/>`)}</g>` + S(rows(9, (i) => `M${70 + i * 16} ${(i * 37) % 60}l-6 20`), 0.9),

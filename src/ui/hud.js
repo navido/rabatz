@@ -17,7 +17,7 @@ const badge = (name) => `<div class="alarm ${name}" hidden>${DANGERS.map((k) => 
 export const HUD = `<div data-screen="hud" hidden><div class="volt l" data-kit="0"><i></i><b></b></div><div class="volt r" data-kit="1"><i></i><b></b></div>
   <div class="bar"><div class="tm" data-kit="0" data-short="0"></div><div class="n" data-r="s0">0</div><div class="ck" data-r="clock"></div><div class="n" data-r="s1">0</div><div class="tm" data-kit="1" data-short="1"></div></div>
   ${set('l')}${set('r')}<div class="fx c">${ring('wreck')}</div><div class="alarms">${badge('now')}${badge('soon')}</div>
-  <button type="button" class="pause" data-act="pause" data-l="pause">${icon('pause')}</button><canvas class="radar" width="104" height="216"></canvas><div class="msg" hidden></div></div>`;
+  <button type="button" class="pause" data-act="pause" data-l="pause">${icon('pause')}</button><canvas class="radar" width="120" height="216"></canvas><div class="msg" hidden></div></div>`;
 
 // What the badges say. now: the rule that holds, soon: the next one on Kanal X. Pure, so it can be tested.
 export function alarms(d) {
@@ -46,7 +46,7 @@ export function createHud(root) {
     if (kind === 'ice') { g.fillStyle = 'rgba(127,224,255,.5)'; g.strokeStyle = '#c9f4ff'; g.lineWidth = 2; for (const q of ICE) { g.beginPath(); g.ellipse(px(q.z), py(q.x), q.rz * K, q.rx * K, 0, 0, 7); g.fill(); g.stroke(); } }
     if (kind === 'train') {
       const h = TRAIN.half * 2 * K; g.fillStyle = warn || on ? '#ffc53a' : 'rgba(255,197,58,.28)'; g.fillRect(3, H / 2 - h / 2, W - 6, h);
-      if (warn) { g.fillStyle = '#1a1408'; for (let i = 0; i < 5; i++) g.fillRect(12 + i * 18, H / 2 - h / 2, 8, h); }
+      if (warn) { g.fillStyle = '#1a1408'; for (let i = 0; i < 6; i++) g.fillRect(11 + i * 18, H / 2 - h / 2, 8, h); }
       if (on) { const a = px(d.pos), b = px(d.pos - d.dir * TRAIN.length); g.fillStyle = '#ff2e2e'; g.fillRect(Math.min(a, b), H / 2 - h / 2 - 2, Math.abs(a - b), h + 4); }
     }
     if (kind === 'vents') VENTS.forEach((q, i) => {

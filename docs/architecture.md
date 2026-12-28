@@ -9,7 +9,7 @@ ES modules, bundled by `build.mjs` into one `dist/index.html`. `src/main.js` own
 
 ## Space
 
-x: along the field, -27 to 27. z: across, -13 to 13. y: up. Team 0 plays towards +x, team 1 towards -x. Players 0-5 and 6-11, the first of each team is the keeper. The camera stands behind the own team, so both people play upwards on their screen. `turned` = the camera of team 1, used on the phone of the guest.
+x: along the field, -30 to 30. z: across, -16 to 16. y: up. Team 0 plays towards +x, team 1 towards -x. Players 0-5 and 6-11, the first of each team is the keeper. The camera stands behind the own team, so both people play upwards on their screen. `turned` = the camera of team 1, used on the phone of the guest.
 
 ## Shared data
 
@@ -22,13 +22,15 @@ x: along the field, -27 to 27. z: across, -13 to 13. y: up. Team 0 plays towards
 
     createMatch({ seed, humans: [bool, bool], level: 0..2, seconds, arena, gear: [set, set], items: [ids], weak: [bool, bool] }) -> { state, step(inputs), drainEvents() }
 
-Without `arena`, `gear`, `items` and `weak` a match is the same as in version 0.1. `weak` = this crew is a little weaker, after two defeats of the person. With an `arena` the crews take turns in who is asked first, so no side has an advantage, and the keeper fetches a ball that lies in the goal area.
+A match with default settings must stay the same from change to change (`tests/unit/golden.test.js`). Whoever changes the rules on purpose writes the data again with `node tests/unit/data/write.mjs`. `weak` = this crew is a little weaker, after two defeats of the person. With an `arena` the crews take turns in who is asked first, so no side has an advantage, and the keeper fetches a ball that lies in the goal area.
 
-One `step` is 1/60 s. `a` and `b` count the presses of the buttons, so a lost packet never loses a press. `cleanInput` checks everything. `ai.js` moves every player whom no person controls. `dangers.js` runs ice, train, vents and the changing show.
+One `step` is 1/60 s. `a` and `b` count the presses of the buttons, so a lost packet never loses a press. `cleanInput` checks everything. `ai.js` moves every player whom no person controls. One runner goes at the ball, the others mark one opponent each: close to the own goal tight, far away from it as a zone further back. With the ball everybody takes the nearest free place and gets away from the marker. `dangers.js` runs ice, train, vents and the changing show.
 
 Phases: `kickoff` -> `play` -> `goal` -> `kickoff` ... -> `end`.
 
-Events: start, pass, shot, catch, steal, dash, slam, smash, shock, ko, printed, wall, bounce, post, save, block, coil, rabatz, hot, itemUp, item, switch, goal, golden, end. From the dangers and the gear:
+Kick-off: the middle shoots the ball up, nobody owns it (`launch`). `run` of a runner (0 to 1) is the run-up: straight ahead they get faster, most of all with the ball. The `SLINGS` in the side walls throw a runner along the field, `sling` counts the seconds. A pass over a side wall has `ball.bank` 1 before the wall and 2 after it, and `bank` is said when the mate catches it.
+
+Events: start, launch, pass, bank, sling, shot, catch, steal, dash, slam, smash, shock, ko, printed, wall, bounce, post, save, block, coil, rabatz, hot, itemUp, item, switch, goal, golden, end. From the dangers and the gear:
 
 | Event | Fields | When |
 |---|---|---|
@@ -69,11 +71,38 @@ After `hi` both phones know the union of what is unlocked. The host picks the ar
 
 `figure.js` builds the clones, `figure-gear.js` what they wear, `bones.js` their skeleton, `fx.js` rings, trails and sparks, `holo.js` the power-ups, `stage.js` the two scenes without a match, `post.js` the glow. A vertex colour from `glow()` in `geo.js` shines by itself. The movements (`anim*.js`) come from Handball Mega Spiel. With "reduced motion" (`calm`) there is no shaking and no flying parts. `lower()` makes the picture cheaper in two steps: first without shadows, then without the glow and with fewer pixels. It returns true while there is a next step. `view.calls` counts the draw calls of a whole picture.
 
+### City map and flight
+
+The tour starts on a 3D map of the neon city. The same city is the outside of all arenas in the flight before a match alone. The idea comes from the world map and the TV intro of Handball Mega Spiel, the city is our own.
+
+| File | What |
+|---|---|
+| `shared/intro.js` | times of the flight, `introStage(t) -> { card: 'place' or 'crews' or null, wipe: -1..1 or null }` |
+| `view/city-plan.js` | places of arenas, houses, river and line. No three.js |
+| `view/city-props.js` | one building per arena, train, helicopter |
+| `view/city.js` | scene, shaders, camera of the map. Houses are one draw call, the shader draws their windows |
+| `view/city-life.js` | screens with adverts and flying cars, one draw call each |
+| `view/flight.js` | the path: `outside(arena, t)` in the city, `inside(arena, t)` over the field up to the match camera. No three.js |
+
+    view.stage('map'); view.map({ open: [5 x bool], won: [5 x bool], chosen: arena, color, box: ui.sight })
+    view.spots                        // [{ id, x, y }] in CSS pixels, main gives them to ui.spots()
+    view.fly({ ...like map() }), view.flight -> { t, done } | null, view.fly(null)
+
+- The camera of the map finds the nearest place that shows all five arenas in the free part of the screen (`box`).
+- The match exists during the flight, but it does not run. `main.js` starts it at the end or after a tap. A rematch and two phones have no flight.
+- With reduced motion there is one still picture for three seconds instead of the flight.
+- `riverX()` stands in `city-plan.js` and again in the shader of the ground. Change both.
+- The flight has more light than the map: `mist` switches on the glow in the damp air. `city.reflect()` draws the city a second time for the wet streets. After the first `lower()` there is no reflection, and `view.dry()` switches it off when the flight is slow. The match keeps its quality.
+- The lens of the flight is wide (`WIDE`) and closes to the lens of the match.
+- A test checks that the path never touches a house or a screen.
+
 ## UI
 
 `ui.show(name)`, `ui.menu({ stars })`, `ui.tour(o)`, `ui.gear(o)`, `ui.end(state, me, result)`, `ui.champion(o)`, `ui.link(o)`, `ui.update(state, turned)`, `ui.event(event, me)`, `ui.setTeams(pair)`. The UI never changes the progress. It calls `on.<action>()`, `main.js` decides.
 
-    ui.tour({ tour, level })                       on.arena(id), on.home(), settings.level through on.settings()
+    ui.tour({ tour, level, chosen })               on.spot(id) chooses on the map, on.arena(id) goes on, on.home(), settings.level through on.settings()
+    ui.sight, ui.spots(view.spots)                 the free part of the screen for the map, moves the markers
+    ui.flight(arena), ui.fly(seconds)              texts over the flight. on.land() = a tap
     ui.gear({ arena, gear, look, unlocked, fresh, lobby })  on.wear({ gear, look }), on.fight(), on.tour()
         lobby: null, or { host, arenas, ready, other: { gear, ready } } -> on.place(id), on.ready(bool), on.home()
     ui.end(state, me, result)                      on.again(), on.next(), on.tour(), on.home()
@@ -83,7 +112,7 @@ After `hi` both phones know the union of what is unlocked. The host picks the ar
 
 ## Audio
 
-`audio.event(event)`, `audio.place(arena | 'menu')` picks the tune, `audio.music(playing, hurry)`, `audio.update(state, me)` lets music and crowd follow the match. Also plays `click`, `star`, `reward` and `champion` for the UI. An event needs an entry in `SOUNDS` or `SILENT`. Everything except five short recordings is made in the browser.
+`audio.event(event)`, `audio.place(arena | 'menu')` picks the tune, `audio.music(playing, hurry)`, `audio.update(state, me)` lets music and crowd follow the match. `audio.rotor(0..1)` is the helicopter of the flight. Also plays `click`, `star`, `reward` and `champion` for the UI. An event needs an entry in `SOUNDS` or `SILENT`. Everything except five short recordings is made in the browser.
 
 ## Feel
 
@@ -91,4 +120,4 @@ After `hi` both phones know the union of what is unlocked. The host picks the ar
 
 ## Test parameters
 
-`?seed=5`, `?seconds=20`, `?quality=low`, `?arena=kuehl` (starts "alone" there at once, even when it is closed), `?stats=1` (pictures per second). `window.__game` has `state`, `mode`, `manual(true)` and `run(seconds)`. `node scripts/balance.mjs` lets the computer play against itself.
+`?seed=5`, `?seconds=20`, `?quality=low`, `?flight=0` (no flight before a match), `?arena=kuehl` (starts "alone" there at once, even when it is closed), `?stats=1` (pictures per second). `window.__game` has `state`, `mode`, `manual(true)` and `run(seconds)`. `node scripts/balance.mjs` lets the computer play against itself.

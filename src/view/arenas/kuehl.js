@@ -52,7 +52,7 @@ function hall(root, solid) {
   const c = new Builder(); // both long sides
   for (const s of [-1, 1]) {
     c.box(X * 2 + 6, 0.18, 0.16, { color: '#5b6e7b', at: [0, 3.6, s * SIDE] }); c.box(X * 2 + 4, 0.1, 1.5, { color: '#3f5561', at: [0, -0.02, s * (SIDE + 0.1)] });
-    for (let i = -4; i <= 4; i++) { c.box(0.16, 3.6, 0.16, { color: '#4d606d', at: [i * 6.75, 1.8, s * (SIDE + 0.55)] }); c.box(0.16, 0.14, 0.7, { color: '#4d606d', at: [i * 6.75, 3.65, s * (SIDE + 0.25)] }); c.box(3.4, 0.1, 0.16, { color: glow('#9fdcf5', 0.6), at: [i * 6.75 + 3.3, 0.12, s * (FIELD.z + 0.62)] }); }
+    for (let i = -4; i <= 4; i++) { c.box(0.16, 3.6, 0.16, { color: '#4d606d', at: [i * FIELD.x / 4, 1.8, s * (SIDE + 0.55)] }); c.box(0.16, 0.14, 0.7, { color: '#4d606d', at: [i * FIELD.x / 4, 3.65, s * (SIDE + 0.25)] }); c.box(3.4, 0.1, 0.16, { color: glow('#9fdcf5', 0.6), at: [i * FIELD.x / 4 + 3.3, 0.12, s * (FIELD.z + 0.62)] }); }
   }
   const m = new THREE.Mesh(c.build(), solid()); root.add(m);
 }

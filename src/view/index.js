@@ -8,6 +8,9 @@ import { animate, newMotion } from './anim.js';
 import { createPlace } from './place.js';
 import { createPost } from './post.js';
 import { createStage } from './stage.js';
+import { createCity } from './city.js';
+import { WIDE, inside } from './flight.js';
+import { INTRO } from '../shared/intro.js';
 import { createHolo, tintOf } from './holo.js';
 import { ARC, ARROW, BAR, BEAM, DASH, DIAMOND, DISC, R, RING, SHADE, STREAK, createFx } from './fx.js';
 import { LOOKS } from './arenas/index.js';
@@ -26,7 +29,7 @@ export function createView(canvas) {
   const sky = new THREE.HemisphereLight(); scene.add(sky);
   const sun = new THREE.DirectionalLight('#e6ecff', 1.25); // the lamps on the masts
   sun.position.set(-6, 28, 12); /* turns with the camera, or the wet floor would blind the guest */ sun.castShadow = true; sun.shadow.mapSize.set(2048, 1024); sun.shadow.bias = -0.002; sun.shadow.normalBias = 0.03;
-  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 18, bottom: -18, near: 2, far: 60 }); scene.add(sun);
+  Object.assign(sun.shadow.camera, { left: -33, right: 33, top: 21, bottom: -21, near: 2, far: 60 }); scene.add(sun);
   const post = createPost(renderer), spots = [0, 1].map(() => { const l = new THREE.PointLight('#fff', 1.1, 22, 1.6); scene.add(l); return l; });
   const homeSpots = () => spots.forEach((l, i) => l.position.set(i ? FIELD.x - 1 : 1 - FIELD.x, 4.6, 0)); homeSpots();
   let teams = null, place = null, figures = [], suits = null, built = '', printed = ''; // set by setArena
@@ -120,6 +123,7 @@ export function createView(canvas) {
 
       // ---- movement ----
       if (f.rush > 0) { const l = 0.24 * f.rush; for (const y of [0.35, 0.95, 1.6]) fx.line(STREAK, f.x - f.vx * l, y, f.z - f.vz * l, f.vx * l, 0, f.vz * l, y === 0.95 ? 0.55 : 0.3, y === 0.95 ? color : '#ffffff', 0.5 * f.rush); }
+      if ((p.sling > 0 || p.run > 0.6) && v > 3) for (const y of [0.4, 1.2]) fx.line(STREAK, f.x - f.vx * 0.2, y, f.z - f.vz * 0.2, f.vx * 0.2, 0, f.vz * 0.2, 0.3, y > 1 ? '#ffffff' : color, 0.7);
       if (f.gear.boots === 'sprinter' && v > 3) { const l = 0.05 + v * 0.013; fx.line(STREAK, f.x - f.vx * l, 0.2, f.z - f.vz * l, f.vx * l, 0.05, f.vz * l, 0.2, '#ffb347', 0.9); }
       const hard = Math.hypot(f.motion.push, f.motion.pull), feet = f.y < 0.1 && !lies;
       if (icy && feet && v > 2 && onIce(f.x, f.z)) { if (often(10 + hard * 9)) fx.spark(f.x + R(0.25), 0.1, f.z + R(0.25), f.vx * 0.4 + R(1.6), 1 + Math.random() * 1.8, f.vz * 0.4 + R(1.6), 0.07, 0.45, FROST[i % 3], 9); } else if (feet && v > 2.5 && hard > 2.6 && often(26)) fx.spark(f.x + R(0.2), 0.12, f.z + R(0.2), f.vx * 0.25 + R(0.6), 0.7 + Math.random() * 0.6, f.vz * 0.25 + R(0.6), 0.11, 0.35, '#6d7390', 1);
@@ -198,6 +202,20 @@ export function createView(canvas) {
     cam.position.set(look.x - way * d * back + Math.sin(clock * 71) * e, d * high, look.z + Math.cos(clock * 83) * e); cam.lookAt(look.x, 0.4, look.z); if (e > 0) cam.rotateZ(Math.sin(clock * 47) * e * 0.035);
   }
 
+  // ---- the city: map of the tour, and the way into an arena ----
+  let city = null, dry = false, flight = null; // flight: { id, t } from the city to the match camera
+  const EYE = new THREE.Vector3(), TURN = new THREE.Quaternion(), way = [];
+  function town(o) { if (!city) { city = createCity(calm); city.resize(W, H); } city.set(o); }
+  // Moves the camera from the path of the flight to the place where placeCamera() has put it for the match.
+  const lens = (angle) => { if (cam.fov !== angle) { cam.fov = angle; cam.updateProjectionMatrix(); } };
+  function placeFlight() { const k = inside(flight.id, flight.t, way); EYE.copy(cam.position); TURN.copy(cam.quaternion); cam.position.set(way[0], way[1], way[2]); cam.lookAt(way[3], way[4], way[5]); lens(WIDE + (FOV - WIDE) * k); cam.position.lerp(EYE, k); cam.quaternion.slerp(TURN, k); }
+  // The show before the kick-off: lamps on the masts throw their light through the haze, coloured ones search the field.
+  function showLights(k) {
+    const on = 1 - k; if (on <= 0) return; place.cheer(0.5);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) fx.line(BEAM, sx * (FIELD.x + 2.2), 7, sz * (FIELD.z + 2), -sx * 15, -7, -sz * 11, 2.6, '#cfe6ff', 0.3 * on);
+    for (let i = 0; i < 6; i++) { const t = calm ? i : clock * 0.7 + i * 1.9, s = i % 2 ? 1 : -1, x = -20 + i * 8, tx = x + Math.sin(t) * 7, tz = Math.cos(t * 0.8) * 9, c = colorOf(i % 2 ? PER_TEAM : 0); fx.line(BEAM, x, 15, s * (FIELD.z + 4), tx - x, -15, tz - s * (FIELD.z + 4), 1.5, c, 0.34 * on); fx.flat(DISC, tx, tz, 2.6, c, 0.4 * on); }
+  }
+
   function pose(f, x, y, z, face, p, c, dt) { // for the stage
     f.body.visible = true; f.ready = false; f.fall = f.rush = 0; animate(f, f.motion, p, c, dt); if (!calm) f.bones[B.spin].rotation.y = f.spin += dt * 5;
     f.body.position.set(x, y, z); f.body.rotation.set(0, face, 0); f.mesh.rotation.x = 0; f.body.scale.set(1, 1, 1);
@@ -215,16 +233,21 @@ export function createView(canvas) {
     // options: turned = seen from behind team 1, so that this team also plays upwards. humans = who has a marker
     render(s, dt, { humans = [true, false] } = {}) {
       dt = clamp(num(dt), 0, 0.1); clock += dt; fx.begin(); renderer.info.reset();
-      if (stage.name) {
+      if (flight) flight.t = Math.min(flight.t + dt, calm ? INTRO.calm : INTRO.seconds);
+      const map = stage.name === 'map', out = flight && (calm || flight.t < INTRO.inside);
+      if (!flight || calm) lens(FOV); else if (out) lens(WIDE);
+      if (map || out) city.update(dt, cam, map ? null : calm ? INTRO.inside * 0.42 : flight.t);
+      else if (stage.name) {
         if (stage.name === 'champion') { for (let i = PER_TEAM; i < PLAYERS; i++) figures[i].body.visible = false; place.update(dt, { calm, low: low > 0, state: Object.assign(quiet, s, { danger: null }) }); }
         stage.update(dt, figures, pose, place); stage.camera(cam, W, H, spots);
       } else if (s) {
-        placePlayers(s, dt); placeBall(s, dt); placeMarks(s, humans); placeCamera(s, dt); place.update(dt, { calm, low: low > 0, state: s }); holo.update(s.item, clock, fx, calm, turned ? -1 : 1);
+        placePlayers(s, dt); placeBall(s, dt); if (!flight) placeMarks(s, humans); placeCamera(s, dt); if (flight) { placeFlight(); showLights(inside(flight.id, flight.t, way)); } place.update(dt, { calm, low: low > 0, state: s }); holo.update(s.item, clock, fx, calm, turned ? -1 : 1);
         spots.forEach((l, i) => { l.intensity = 0.65 + (of(s.rabatz, i) ? 0.9 : 0); });
       }
       fx.end(dt);
-      const world = stage.name === 'gear' ? stage.studio : scene;
-      if (post.able && low < 2) post.render(world, cam, calm || stage.name ? 0 : hurt, stage.name ? 0.4 : 1); else renderer.render(world, cam);
+      const world = map || out ? city.scene : stage.name === 'gear' ? stage.studio : scene;
+      if (map || out) city.reflect(renderer, cam, !map && low === 0 && !dry);
+      if (post.able && low < 2) post.render(world, cam, calm || stage.name ? 0 : hurt, map ? 0.75 : out ? 0.8 : stage.name ? 0.4 : 1); else renderer.render(world, cam);
       calls = renderer.info.render.calls;
     },
     event(e) {
@@ -241,12 +264,15 @@ export function createView(canvas) {
       if (e.type === 'printed') { f.ready = false; fx.wave(x, z, 1.4, 0.7, color, { value: 0.25 }); for (let i = 0; i < (calm ? 0 : 24); i++) fx.spark(x + Math.cos(i) * 0.6, i * 0.09, z + Math.sin(i) * 0.6, 0, 1.5, 0, 0.09, 0.7, color, 0); }
       if (e.type === 'shot') { const power = num(e.power); if (power > 0.6) { fx.wave(ballAt.x, ballAt.z, 1 + power, 0.28, '#ffffff', { y: ballAt.y, value: 0.25 }); fx.burst(8, ballAt.x, ballAt.y, ballAt.z, 6, ['#ffffff', color], 0.07, 0.3); hit(0.25 + power * 0.2); } }
       if (e.type === 'dash') { fx.wave(f.x, f.z, 1.2, 0.25, color, { alpha: 0.7, value: 0.3 }); }
+      if (e.type === 'launch') { fx.wave(0, 0, 3.2, 0.5, '#ffffff', { value: 0.3 }); fx.burst(18, 0, 0.4, 0, 6, ['#ffffff', '#ffd27a'], 0.1, 0.5); if (!calm) for (let i = 0; i < 16; i++) fx.spark(R(0.4), 0.2, R(0.4), R(0.8), 5 + Math.random() * 6, R(0.8), 0.12, 0.6, '#ffffff', 8); hit(0.3); }
+      if (e.type === 'bank') fx.wave(f.x, f.z, 1.9, 0.35, '#2ff5d8', { value: 0.3 });
+      if (e.type === 'sling') { fx.wave(x, z, 2.4, 0.35, '#2ff5d8', { value: 0.35 }); fx.burst(14, x, 0.7, z, 6, ['#2ff5d8', '#ffffff'], 0.09, 0.4); hit(0.25); }
       if (e.type === 'catch' && !f.y) fx.wave(f.x, f.z, 1.15, 0.25, color, { alpha: 0.6, value: 0.2, from: 0.6 });
       if (e.type === 'bounce') fx.wave(x, z, 0.8, 0.25, '#ffffff', { alpha: 0.35, value: 0.3 });
-      if (e.type === 'shock') { place.hit(x, z); fx.burst(26, x, 1, z, 6, ['#c9b5ff', '#8b5cff', '#ffffff'], 0.09, 0.5); for (let i = 0; i < 4; i++) fx.bolt(x + R(1.6), R(0.6) + 0.8, Math.abs(z) > 11 ? Math.sign(z) * 13 : z + R(1.6), f.x + R(0.2), 0.6 + i * 0.35, f.z + R(0.2), i % 2 ? '#ffffff' : '#b79bff', 0.4); hit(0.6); }
+      if (e.type === 'shock') { place.hit(x, z); fx.burst(26, x, 1, z, 6, ['#c9b5ff', '#8b5cff', '#ffffff'], 0.09, 0.5); for (let i = 0; i < 4; i++) fx.bolt(x + R(1.6), R(0.6) + 0.8, Math.abs(z) > FIELD.z - 2 ? Math.sign(z) * FIELD.z : z + R(1.6), f.x + R(0.2), 0.6 + i * 0.35, f.z + R(0.2), i % 2 ? '#ffffff' : '#b79bff', 0.4); hit(0.6); }
       if (e.type === 'wall') { place.hit(x, z); fx.burst(5, x, 0.8, z, 3, ['#8b5cff', '#ffffff'], 0.07, 0.35); }
       if (e.type === 'post') { place.hit(x, z); fx.burst(16, x, 1.2, z, 6, ['#ffd27a', '#ffffff'], 0.08, 0.4); fx.wave(x, z, 1.8, 0.3, '#ffd27a', { y: 1.2, value: 0.25 }); hit(0.45); }
-      if (e.type === 'coil') { place.coil(e.coil); fx.burst(24, ballAt.x, 1.5, ballAt.z, 5, [neon, '#ffab2e', '#ffffff'], 0.1); fx.wave(ballAt.x, ballAt.z, 3, 0.5, '#ffab2e'); for (let i = 0; i < 3; i++) fx.bolt(ballAt.x, 2.7, Math.sign(ballAt.z) * 14.2, ballAt.x + R(2), 0.4, ballAt.z + R(1.5), '#ffd98a', 0.4); hit(0.3); place.cheer(0.5); }
+      if (e.type === 'coil') { place.coil(e.coil); fx.burst(24, ballAt.x, 1.5, ballAt.z, 5, [neon, '#ffab2e', '#ffffff'], 0.1); fx.wave(ballAt.x, ballAt.z, 3, 0.5, '#ffab2e'); for (let i = 0; i < 3; i++) fx.bolt(ballAt.x, 2.7, Math.sign(ballAt.z) * (FIELD.z + 1.2), ballAt.x + R(2), 0.4, ballAt.z + R(1.5), '#ffd98a', 0.4); hit(0.3); place.cheer(0.5); }
       if (e.type === 'save' || e.type === 'block') { fx.burst(14, x, num(e.y, 1), z, 6, ['#ffffff', '#bfe9ff'], 0.09); fx.wave(x, z, 1.7, 0.3, '#bfe9ff', { y: num(e.y, 1), value: 0.25 }); hit(0.35); place.cheer(0.4); }
       if (e.type === 'item') power(e, x, z, neon, hit);
       if (e.type === 'quake') { fx.wave(x, z, 2, 0.45, '#ffb35c', { value: 0.55 }); fx.wave(x, z, 2.7, 0.6, '#ffffff', { alpha: 0.5, value: 0.12, wait: 0.06 }); fx.burst(18, x, 0.2, z, 5, ['#6d7390', '#4c5168', '#ffb35c'], 0.15, 0.5); hit(0.75); }
@@ -280,15 +306,22 @@ export function createView(canvas) {
     },
     // null = the match, 'gear' = one own clone from close up, 'champion' = the own crew with its prize
     stage(name) {
-      const next = name === 'gear' || name === 'champion' ? name : null; if (next === stage.name) return;
+      const next = ['gear', 'champion', 'map'].includes(name) ? name : null; if (next === stage.name) return;
       stage.set(next, teams ? teams[0].color : '#ffffff'); seat(); fx.clear(); shake = hurt = punch = 0;
       if (!next) { cam.clearViewOffset(); for (const f of figures) f.body.visible = true; }
     },
+    // The map of the tour for the stage 'map', see city.js. spots: where the markers of the ui stand, in CSS pixels
+    map(o) { town(o); },
+    get spots() { return city ? city.spots : []; },
+    // The flight before a match, null ends it. o: what map() takes. chosen is the arena
+    fly(o) { flight = null; city?.reflect(renderer, cam, false); if (o) { town({ ...o, jump: true }); flight = { id: o.chosen, t: 0 }; } else for (const f of figures) f.ready = false; },
+    dry() { dry = true; }, // no reflection in the streets any more: this phone is too slow for it
+    get flight() { return flight && { t: flight.t, done: flight.t >= (calm ? INTRO.calm : INTRO.seconds) }; },
     get memory() { return { ...renderer.info.memory }; },
     get calls() { return calls; }, // of the whole last picture, with shadows and glow
     get triangles() { return renderer.info.render.triangles; },
     setCamera(o) { turned = !!o.turned; const w = turned ? -1 : 1; sun.position.set(-6 * w, 28, 12 * w); for (const f of figures) f.ready = false; look.set(0, 0, 0); ahead = 0; },
-    resize(w, h) { W = w; H = h; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low > 1 ? 1.25 : 2)); renderer.setSize(w, h, false); if (low > 1) post.free(); else { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); post.resize(v.x, v.y); } cam.aspect = w / h; cam.updateProjectionMatrix(); },
+    resize(w, h) { W = w; H = h; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low > 1 ? 1.25 : 2)); renderer.setSize(w, h, false); if (low > 1) post.free(); else { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); post.resize(v.x, v.y); } cam.aspect = w / h; cam.updateProjectionMatrix(); city?.resize(w, h); },
     // Makes the picture cheaper. First the shadows and the extras go, then the glow and the fine picture. true = there is one more step
     lower() {
       if (low < 2) low++;

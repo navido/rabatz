@@ -32,14 +32,14 @@ function floor(g, { W, H, X, Z, PX, r }) {
     if (q > 0.93) { g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + r() * T, y); g.lineTo(x + T * (0.3 + r() * 0.4), y + T * (0.3 + r() * 0.4)); g.lineTo(x + T, y + r() * T); g.stroke(); }
   }
   for (const s of [-1, 1]) { // bands of green mosaic along both walls
-    for (let x = 0; x < W; x += 14) for (let k = 0; k < 4; k++) { g.fillStyle = ['#1f5a47', '#2a6f58', '#184838', '#8a8a6c'][Math.floor(r() * 3.25)]; g.fillRect(x + 1, Z(s * 11.9) - 28 + k * 14 + 1, 12, 12); }
+    for (let x = 0; x < W; x += 14) for (let k = 0; k < 4; k++) { g.fillStyle = ['#1f5a47', '#2a6f58', '#184838', '#8a8a6c'][Math.floor(r() * 3.25)]; g.fillRect(x + 1, Z(s * (FIELD.z - 1.1)) - 28 + k * 14 + 1, 12, 12); }
     // studs that feet can feel, in front of the edge of the platform
     g.fillStyle = '#5f5c4c'; g.fillRect(X(s * 3) - 22, 0, 44, H); g.fillStyle = '#3f3c31'; for (let y = 6; y < H; y += 14) for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(X(s * 3) - 14 + k * 14, y, 4, 0, 7); g.fill(); }
   }
   // the map of the lines runs through the floor as inlaid bands
   g.lineJoin = 'round'; g.globalAlpha = 0.42;
   const band = (c, p) => { for (const s of [-1, 1]) { g.strokeStyle = c; g.lineWidth = 17; g.beginPath(); for (const [x, z] of p) g.lineTo(X(x * s), Z(z * s)); g.stroke(); g.fillStyle = '#d8d6c4'; g.strokeStyle = '#191b18'; g.lineWidth = 6; for (const [x, z] of p.slice(1, -1)) { g.beginPath(); g.arc(X(x * s), Z(z * s), 15, 0, 7); g.fill(); g.stroke(); } } };
-  band(LINES[0], [[3.5, -7], [8, -7], [11, -4], [20, -4], [24, -8], [27, -8]]); band(LINES[1], [[3.5, 8], [7, 8], [12, 3], [17, 3], [22, 8], [27, 8]]); band(LINES[2], [[3.5, -10], [14, -10], [18, -6], [18, 4], [13, 9], [5, 9]]);
+  band(LINES[0], [[3.5, -7], [8, -7], [11, -4], [20, -4], [24, -8], [FIELD.x, -8]]); band(LINES[1], [[3.5, 8], [7, 8], [12, 3], [17, 3], [22, 8], [FIELD.x, 8]]); band(LINES[2], [[3.5, -10], [14, -10], [18, -6], [18, 4], [13, 9], [5, 9]]);
   g.globalAlpha = 1;
   for (const s of [-1, 1]) { // name of the station, upright for the team that defends this half
     g.save(); g.translate(X(s * 10), Z(0)); g.rotate(s < 0 ? Math.PI / 2 : -Math.PI / 2); g.globalAlpha = 0.5; badge(g, -PX * 5, 0, PX * 1.35, '#e6c14a'); g.font = `900 ${PX * 2.5}px "Arial Black",Impact,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e6c14a'; g.fillText('LINIE 0', PX * 1.6, 0, PX * 9.5);
