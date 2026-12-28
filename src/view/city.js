@@ -8,9 +8,10 @@ import { buildBlades, buildHeli, buildLandmark, buildWagon } from './city-props.
 import { CLOUDS, puffs, rain } from './effects.js';
 import { outside } from './flight.js';
 import { adverts, traffic } from './city-life.js';
+import { createShows } from './city-show.js';
 import { sign } from './tools.js';
 
-const HAZE = '#25134a', CARS = 7, HOP = 1.5; // colour of the distance, wagons, seconds of a flight on the map
+const HAZE = '#25134a', CARS = 7, HOP = 1.5, TRAIN_OUT = 3.2; // colour of the distance, wagons, seconds of a flight on the map, second of the flight when the train leaves Linie 0
 const HOVER = { dach: 7.1, kuehl: 4.6, linie: 4.4, schmelze: 6.3, kanal: 9.2 }, MARK = 2.6; // height of the helicopter above an arena. The marker stands in front of it
 const v3 = (hex) => { const c = linear(hex); return new THREE.Vector3(c.r, c.g, c.b); }, f = (n) => n.toFixed(4), col = (hex) => { const c = linear(hex); return `vec3(${f(c.r)},${f(c.g)},${f(c.b)})`; };
 
@@ -95,10 +96,11 @@ export function createCity(calm) {
       c = fogged(c, v); ${OUT} }`];
   const solid = (on = 1) => shade(...SOLID, { on: { value: on } }, { side: THREE.DoubleSide });
   const marks = ARENA_IDS.map((id) => { const m = add(buildLandmark(id, TINT[id]), solid()); m.position.set(PLACES[id][0], 0, PLACES[id][1]); return m; });
-  const plates = [['dach', 'DACH 44', 0, 4.2, 1.27, 2.5], ['kuehl', 'KÜHL 9', -1, 2.25, 0.86, 1.9], ['linie', 'LINIE 0', 0, 1.55, 2.72, 1.5], ['schmelze', 'SCHMELZE', 0.2, 1.42, 1.72, 1.7], ['kanal', 'KANAL X', 0, 1.22, 1.13, 1.7]].map(([id, text, x, y, z, w]) => {
+  const plates = [['dach', 'DACH 44', 0, 4.25, 1.31, 1.9], ['kuehl', 'KÜHL 9', -1, 2.25, 0.86, 1.9], ['linie', 'LINIE 0', 0, 1.55, 2.72, 1.5], ['schmelze', 'SCHMELZE', 0.2, 1.42, 1.72, 1.7], ['kanal', 'KANAL X', 0, 1.22, 1.13, 1.7]].map(([id, text, x, y, z, w]) => {
     const g = new THREE.PlaneGeometry(w, w * 0.375), m = add(g, new THREE.MeshBasicMaterial({ map: sign(text, TINT[id]), fog: false })); m.position.set(PLACES[id][0] + x, y, PLACES[id][1] + z); return m;
   });
 
+  const shows = createShows(scene, shade, OUT, marks.map((m) => m.material));
   const ads = adverts(boards(), shade, OUT), sky2 = traffic(shade, OUT); scene.add(ads, sky2);
   const drops = rain(scene, 460, { high: 13, speed: 15, long: 0.42, alpha: 0.2, color: '#b9b4ff' });
 
@@ -163,7 +165,7 @@ export function createCity(calm) {
     set({ open: list, won, chosen: id, color, box: free, jump = false }) {
       chosen = Math.max(0, ARENA_IDS.indexOf(id)); open = list.map(Number); if (free && free.bottom - free.top > 60) box2 = free;
       marks.forEach((m, i) => { m.material.uniforms.on.value = open[i]; plates[i].material.color.setScalar(open[i] ? 1 : 0.22); common.uAt.value[i].z = open[i]; });
-      legs.forEach((m, i) => { m.material.uniforms.state.value = won[i] ? 1 : 0; }); pick.tone.value.copy(v3(TINT[ARENA_IDS[chosen]])); pick.power.value = open[chosen] ? 1 : 0.35;
+      shows.open(open); legs.forEach((m, i) => { m.material.uniforms.state.value = won[i] ? 1 : 0; }); pick.tone.value.copy(v3(TINT[ARENA_IDS[chosen]])); pick.power.value = open[chosen] ? 1 : 0.35;
       for (const m of [pillar, hoop]) m.position.set(PLACES[ARENA_IDS[chosen]][0], 0, PLACES[ARENA_IDS[chosen]][1]);
       if (paint !== color) {
         paint = color; if (heli) { scene.remove(heli); heli.children.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); }
@@ -172,13 +174,14 @@ export function createCity(calm) {
       // the helicopter flies to the chosen arena, but only to an open one
       if (open[chosen] && to !== PLACES[ARENA_IDS[chosen]]) { const p = here(); from = calm || jump ? null : [p[0], p[2]]; up = [p[1], HOVER[ARENA_IDS[chosen]]]; to = PLACES[ARENA_IDS[chosen]]; age = 0; }
     },
-    // flight: seconds of the flight before a match, or null for the map
-    update(dt, cam, flight = null) {
+    // flight: seconds of the flight before a match, or null for the map. state: the match that waits, for the clones on the roof
+    update(dt, cam, flight = null, state = null) {
       clock += dt; age += dt; const t = calm ? 0 : clock; common.time.value = fumes.time = drops.time = t;
-      const speed = 5, way = 74; for (let i = 0; i < CARS; i++) { const x = ((t * speed + 30 - i * 1.78) % way + way) % way - way / 2; wagons.setMatrixAt(i, M.compose(P.set(x, 0.6, RAIL), Q.identity(), S.set(1, 1, 1))); } wagons.instanceMatrix.needsUpdate = true;
+      const speed = 5, way = 74, run = flight !== null && ARENA_IDS[chosen] === 'linie' ? (flight - TRAIN_OUT) * speed + way / 2 - 32.1 : t * speed; for (let i = 0; i < CARS; i++) { const x = ((run + 30 - i * 1.78) % way + way) % way - way / 2; wagons.setMatrixAt(i, M.compose(P.set(x, 0.6, RAIL), Q.identity(), S.set(1, 1, 1))); } wagons.instanceMatrix.needsUpdate = true;
       search.forEach((m, i) => m.rotation.set(0.35 * Math.sin(t * 0.31 + i * 2.1) - 0.2, 0, 0.45 * Math.sin(t * 0.23 + i * 1.3) + (i - 1) * 0.35));
-      const map = flight === null; heli.visible = lamp.visible = pillar.visible = hoop.visible = map; for (const m of legs) m.visible = map; common.mist.value = map ? 0 : 1; drops.mesh.visible = !map && !calm;
-      const at = map ? 'kanal' : ARENA_IDS[chosen], foot = { dach: 6, kuehl: 2.7, linie: 2.5, schmelze: 1.6, kanal: 0.9 }[at]; search.forEach((m) => { m.visible = !map || !!open[4]; m.position.set(PLACES[at][0], foot, PLACES[at][1]); m.material.uniforms.tone.value.copy(map ? RED : common.uTint.value[ARENA_IDS.indexOf(at)]); m.material.uniforms.power.value = map ? 1 : 0.75; });
+      const map = flight === null; shows.update(t, map ? null : ARENA_IDS[chosen], flight, state); heli.visible = lamp.visible = pillar.visible = hoop.visible = map; for (const m of legs) m.visible = map; common.mist.value = map ? 0 : 1; drops.mesh.visible = !map && !calm;
+      const at = map ? 'kanal' : ARENA_IDS[chosen], foot = { dach: 5.35, kuehl: 2.7, linie: 2.5, schmelze: 1.6, kanal: 0.9 }[at]; search.forEach((m, i) => { m.visible = !map || !!open[4]; const roof = at === 'dach'; m.position.set(PLACES[at][0] + (roof ? -2.25 : 0), foot, PLACES[at][1] + (roof ? (i - 1) * 1.35 : 0)); // on Dach 44 they stand at the edge, so the field stays free
+        m.material.uniforms.tone.value.copy(map ? RED : common.uTint.value[ARENA_IDS.indexOf(at)]); m.material.uniforms.power.value = map ? 1 : 0.75; });
       if (map) {
         fit(cam); look(cam, rest.x, rest.z, rest.d); common.uFog.value.set(rest.d * 1.25, rest.d * 2.3);
         const [x, y, z] = here(), going = from && age < HOP; if (going) { const k = age / HOP; hop(from, to, Math.min(1, k + 0.02), next); const want = Math.atan2(next[0] - x, next[2] - z); turn += Math.atan2(Math.sin(want - turn), Math.cos(want - turn)) * (1 - Math.exp(-dt * 7)); }
