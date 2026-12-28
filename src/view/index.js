@@ -9,7 +9,7 @@ import { createPlace } from './place.js';
 import { createPost } from './post.js';
 import { createStage } from './stage.js';
 import { createCity } from './city.js';
-import { WIDE, inside } from './flight.js';
+import { STILL, WIDE, inside } from './flight.js';
 import { createShiftView } from './shift.js';
 import { INTRO } from '../shared/intro.js';
 import { createHolo, tintOf } from './holo.js';
@@ -209,6 +209,7 @@ export function createView(canvas) {
   function town(o) { if (!city) { city = createCity(calm); city.resize(W, H); } city.set(o); }
   // Moves the camera from the path of the flight to the place where placeCamera() has put it for the match.
   const lens = (angle) => { if (cam.fov !== angle) { cam.fov = angle; cam.updateProjectionMatrix(); } };
+  const near = (n) => { if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } };
   function placeFlight() { const k = inside(flight.id, flight.t, way); EYE.copy(cam.position); TURN.copy(cam.quaternion); cam.position.set(way[0], way[1], way[2]); cam.lookAt(way[3], way[4], way[5]); lens(WIDE + (FOV - WIDE) * k); cam.position.lerp(EYE, k); cam.quaternion.slerp(TURN, k); }
   // The show before the kick-off: lamps on the masts throw their light through the haze, coloured ones search the field.
   function showLights(k) {
@@ -244,8 +245,9 @@ export function createView(canvas) {
       dt = clamp(num(dt), 0, 0.1); clock += dt; fx.begin(); renderer.info.reset();
       if (flight) flight.t = Math.min(flight.t + dt, calm ? INTRO.calm : INTRO.seconds);
       const map = stage.name === 'map', out = flight && (calm || flight.t < INTRO.inside);
-      if (!flight || calm) lens(FOV); else if (out) lens(WIDE);
-      if (map || out) city.update(dt, cam, map ? null : calm ? INTRO.inside * 0.42 : flight.t);
+      if (!flight) lens(FOV); else if (out) lens(WIDE);
+      near(out ? 0.2 : 1); // the flight comes close to the buildings
+      if (map || out) city.update(dt, cam, map ? null : calm ? STILL[flight.id] : flight.t, s);
       else if (stage.name) {
         if (stage.name === 'champion') { for (let i = PER_TEAM; i < PLAYERS; i++) figures[i].body.visible = false; place.update(dt, { calm, low: low > 0, state: Object.assign(quiet, s, { danger: null }) }); }
         stage.update(dt, figures, pose, place); stage.camera(cam, W, H, spots);
