@@ -63,7 +63,7 @@ export default {
       for (const [y, c] of [[0.1, '#20253a'], [0.22, '#333a58']]) b.box(0.2, 0.2, 27, { color: c, at: [X(2.0 + y), y, 0] });
     }
     // a gutter with a line of light along both long sides
-    for (const s of [-1, 1]) { b.box(FIELD.x * 2, 0.16, 0.5, { color: '#20253a', at: [0, 0, s * (FIELD.z + 1.3)] }); for (let i = 0; i < 9; i++) b.box(2.4, 0.06, 0.1, { color: glow(i % 2 ? '#8b5cff' : '#ff2e7e', 0.7), at: [-24 + i * 6, 0.1, s * (FIELD.z + 1.3)] }); }
+    for (const s of [-1, 1]) { b.box(FIELD.x * 2, 0.16, 0.5, { color: '#20253a', at: [0, 0, s * (FIELD.z + 1.3)] }); for (let i = 0; i < 10; i++) b.box(2.4, 0.06, 0.1, { color: glow(i % 2 ? '#8b5cff' : '#ff2e7e', 0.7), at: [3 - FIELD.x + i * 6, 0.1, s * (FIELD.z + 1.3)] }); }
     root.add(new THREE.Mesh(b.build(), solid()));
 
     // traffic between the houses: white in front, red behind

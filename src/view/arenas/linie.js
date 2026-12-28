@@ -39,7 +39,7 @@ function floor(g, { W, H, X, Z, PX, r }) {
   // the map of the lines runs through the floor as inlaid bands
   g.lineJoin = 'round'; g.globalAlpha = 0.42;
   const band = (c, p) => { for (const s of [-1, 1]) { g.strokeStyle = c; g.lineWidth = 17; g.beginPath(); for (const [x, z] of p) g.lineTo(X(x * s), Z(z * s)); g.stroke(); g.fillStyle = '#d8d6c4'; g.strokeStyle = '#191b18'; g.lineWidth = 6; for (const [x, z] of p.slice(1, -1)) { g.beginPath(); g.arc(X(x * s), Z(z * s), 15, 0, 7); g.fill(); g.stroke(); } } };
-  band(LINES[0], [[3.5, -7], [8, -7], [11, -4], [20, -4], [24, -8], [27, -8]]); band(LINES[1], [[3.5, 8], [7, 8], [12, 3], [17, 3], [22, 8], [27, 8]]); band(LINES[2], [[3.5, -10], [14, -10], [18, -6], [18, 4], [13, 9], [5, 9]]);
+  band(LINES[0], [[3.5, -7], [8, -7], [11, -4], [20, -4], [24, -8], [FIELD.x, -8]]); band(LINES[1], [[3.5, 8], [7, 8], [12, 3], [17, 3], [22, 8], [FIELD.x, 8]]); band(LINES[2], [[3.5, -10], [14, -10], [18, -6], [18, 4], [13, 9], [5, 9]]);
   g.globalAlpha = 1;
   for (const s of [-1, 1]) { // name of the station, upright for the team that defends this half
     g.save(); g.translate(X(s * 10), Z(0)); g.rotate(s < 0 ? Math.PI / 2 : -Math.PI / 2); g.globalAlpha = 0.5; badge(g, -PX * 5, 0, PX * 1.35, '#e6c14a'); g.font = `900 ${PX * 2.5}px "Arial Black",Impact,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e6c14a'; g.fillText('LINIE 0', PX * 1.6, 0, PX * 9.5);

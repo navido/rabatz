@@ -9,6 +9,9 @@ Hold the phone upright. You always play upwards, also on the second phone. A mat
 
 ## Rules
 
+- At every kick-off the ball shoots up in the middle. Whoever catches it has it.
+- Run straight ahead and you get faster, most of all with the ball. The turquoise slings at the side throw you along the field.
+- Point the stick at a side wall at an angle and pass: the ball bounces to a mate.
 - The ball overheats after 4 seconds in one hand.
 - Only a jump leads into the goal area. A goal from behind the dashed line counts 2.
 - A ram knocks an opponent down and costs armour. Whoever flies into the wall gets a shock.

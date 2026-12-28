@@ -43,9 +43,9 @@ h1,h2,h3,p,ul,ol,button,input{margin:0}#ui *{box-sizing:border-box}#ui [hidden]{
 .stick{position:absolute;left:0;top:0;width:0;height:0;opacity:0;pointer-events:none}.stick.on{opacity:1}.stick::before{content:"";position:absolute;left:-54px;top:-54px;width:108px;height:108px;border-radius:50%;background:rgba(10,8,24,.35);border:2px solid var(--c)}
 .stick i{position:absolute;left:-25px;top:-25px;width:50px;height:50px;border-radius:50%;background:var(--c);box-shadow:0 0 16px var(--c)}
 #ui .act{position:absolute;width:88px;height:88px;padding:0;font-size:13px;font-weight:900;letter-spacing:0;touch-action:none;opacity:.9;clip-path:polygon(28% 0,72% 0,100% 28%,100% 72%,72% 100%,28% 100%,0 72%,0 28%)}
-#ui .act.b{right:var(--sr);bottom:calc(var(--sb) + 86px);background:var(--c);color:var(--ink)}#ui .act.a{right:calc(var(--sr) + 74px);bottom:calc(var(--sb) + 14px);background:#2b2160}#ui .act.c{right:calc(var(--sr) + 92px);bottom:calc(var(--sb) + 108px);width:72px;height:72px;min-width:0;font-size:12px;background:#0f5a55;color:#d6fff7}#ui .act.c.tired{opacity:.4}
+#ui .act.b{right:var(--sr);bottom:calc(var(--sb) + 86px);background:var(--c);color:var(--ink)}#ui .act.a{right:calc(var(--sr) + 74px);bottom:calc(var(--sb) + 14px);background:#2b2160}
 #ui .act.on{filter:brightness(1.35);transform:scale(.93)}
-@media (min-width:700px) and (min-height:700px){#ui .act{width:112px;height:112px;font-size:16px}#ui .act.a{right:calc(var(--sr) + 98px)}#ui .act.b{bottom:calc(var(--sb) + 106px)}#ui .act.c{right:calc(var(--sr) + 120px);bottom:calc(var(--sb) + 134px);width:92px;height:92px;font-size:14px}.radar{width:90px;height:162px}}
+@media (min-width:700px) and (min-height:700px){#ui .act{width:112px;height:112px;font-size:16px}#ui .act.a{right:calc(var(--sr) + 98px)}#ui .act.b{bottom:calc(var(--sb) + 106px)}.radar{width:90px;height:162px}}
 .link .pic{width:min(78vw,46vh);aspect-ratio:1;background:#000;flex:none}.link .pic svg,.link video{width:100%;height:100%;display:block;object-fit:cover}
 .link .side{width:100%;display:flex;flex-direction:column;gap:.7em;align-items:center}.link p{font-size:.92em}
 #ui input{width:100%;height:42px;border:2px solid var(--violet);padding:0 .8em;font:600 16px ui-monospace,Menlo,monospace;background:#0b0a14;color:#fff;-webkit-user-select:text;user-select:text;pointer-events:auto;border-radius:0}

@@ -17,7 +17,7 @@ import { TOUR, createTour } from './tour.js';
 export { clockText } from './hud.js';
 export { messageFor };
 
-const HOW = [['move'], ['pass'], ['shoot'], ['save'], ['sprint'], ['bump'], ['hot'], ['far'], ['bank'], ['sling'], ['coil'], ['pads'], ['tour'], ['keys']];
+const HOW = [['move'], ['run'], ['launch'], ['pass'], ['bank'], ['shoot'], ['bump'], ['hot'], ['far'], ['sling'], ['coil'], ['pads'], ['tour'], ['keys']];
 const mode = (act, key, cls, more = '') => `<button type="button" class="${cls}" data-act="${act}"><span><b data-t="${key}"></b><small data-t="${key}Sub"></small></span>${more}${icon('next')}</button>`;
 const sound = '<button type="button" class="icon" data-act="sound" data-l="sound"></button>';
 const PAGE = `${HUD}

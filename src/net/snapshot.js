@@ -15,7 +15,7 @@ export function pack(s, n) {
     m: [PHASES.indexOf(s.phase), r(s.clock), s.golden ? 1 : 0, ...s.score, ...s.volt.map(r), ...s.rabatz.map(r), ...s.stim.map(r), ...s.oil.map(r), r(s.wreck), ...s.controlled, ...s.charge.map(r), s.winner ?? -1, ...s.magnet.map(r), ...s.over.map(r), ...s.jam.map(r), r(s.players[1].max), r(s.players[PER_TEAM + 1].max)],
     d: d ? [KINDS.indexOf(d.kind), DANGER.indexOf(d.phase), r(d.t), d.mask, r(d.pos), d.dir, KINDS.indexOf(d.next), r(d.show)] : 0,
     b: [r(b.x), r(b.y), r(b.z), r(b.vx), r(b.vy), r(b.vz), b.owner ?? -1, MODES.indexOf(b.mode), b.team ?? -1, b.target ?? -1],
-    p: s.players.flatMap((p) => [r(p.x), r(p.y), r(p.z), r(p.vx), r(p.vz), r(p.face), ANIMS.indexOf(p.anim), r(p.animT), p.side || 0, r(p.down), r(p.safe), r(p.hold), p.dash > 0 ? 1 : 0, Math.round(p.hp), p.ko ? 1 : 0, r(p.sprint > 0 ? -p.sprint : p.tired)]),
+    p: s.players.flatMap((p) => [r(p.x), r(p.y), r(p.z), r(p.vx), r(p.vz), r(p.face), ANIMS.indexOf(p.anim), r(p.animT), p.side || 0, r(p.down), r(p.safe), r(p.hold), p.dash > 0 ? 1 : 0, Math.round(p.hp), p.ko ? 1 : 0, p.sling > 0 ? 2 : r(p.run)]),
     i: s.item ? [ALL_ITEMS.indexOf(s.item.kind), r(s.item.x), r(s.item.z), r(s.item.t)] : 0,
     w: s.stats.flatMap((q) => [q.slams, q.kos, q.saves, q.coils]),
   };
@@ -37,7 +37,7 @@ export function unpack(d) {
     ball: { x: b[0], y: b[1], z: b[2], vx: b[3], vy: b[4], vz: b[5], owner: id(b[6]), mode: MODES[b[7]] || 'loose', team: team(b[8]), target: id(b[9]) },
     players: Array.from({ length: PLAYERS }, (_, i) => {
       const p = d.p.slice(i * PLAYER, (i + 1) * PLAYER);
-      return { id: i, team: i < PER_TEAM ? 0 : 1, keeper: i % PER_TEAM === 0, x: p[0], y: p[1], z: p[2], vx: p[3], vz: p[4], face: p[5], anim: ANIMS[p[6]] || 'idle', animT: p[7], side: p[8], down: p[9], safe: p[10], hold: p[11], dash: p[12], hp: p[13], max: Math.max(1, m[i < PER_TEAM ? 25 : 26]) || ARMOUR, ko: !!p[14], sprint: Math.max(0, -p[15]), tired: Math.max(0, p[15]) };
+      return { id: i, team: i < PER_TEAM ? 0 : 1, keeper: i % PER_TEAM === 0, x: p[0], y: p[1], z: p[2], vx: p[3], vz: p[4], face: p[5], anim: ANIMS[p[6]] || 'idle', animT: p[7], side: p[8], down: p[9], safe: p[10], hold: p[11], dash: p[12], hp: p[13], max: Math.max(1, m[i < PER_TEAM ? 25 : 26]) || ARMOUR, ko: !!p[14], sling: p[15] === 2 ? 1 : 0, run: p[15] === 2 ? 0 : Math.max(0, Math.min(1, p[15])) };
     }),
     item: d.i ? { kind: ALL_ITEMS[d.i[0]] || ALL_ITEMS[0], x: d.i[1], z: d.i[2], t: d.i[3] } : null,
     stats: [stats(0), stats(4)],

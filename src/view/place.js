@@ -109,7 +109,7 @@ export function createPlace(scene, teams, arena) {
   }
   // a base below the electric wall
   for (const s of [-1, 1]) { const gap = T.gate || 0, w = FIELD.x + 0.3 - gap; for (const e of [-1, 1]) b.box(w, 0.28, 0.35, { color: '#2a2f41', at: [e * (gap + w / 2), 0.14, s * (FIELD.z + 0.2)] }); for (const e of [-1, 1]) b.box(0.35, 0.28, FIELD.z - GOAL.half - 0.2, { color: '#2a2f41', at: [s * (FIELD.x + 0.2), 0.14, e * (FIELD.z + GOAL.half + 0.2) / 2] }); }
-  const posts = []; for (let i = 0; i <= 18; i++) for (const s of [-1, 1]) posts.push([-FIELD.x + i * 3, s * (FIELD.z + 0.2)]); for (const s of [-1, 1]) for (const z of [-11.6, -8.7, -5.8, -2.9, 2.9, 5.8, 8.7, 11.6]) posts.push([s * (FIELD.x + 0.2), z]);
+  const posts = []; for (let i = 0; i <= FIELD.x * 2 / 3; i++) for (const s of [-1, 1]) posts.push([-FIELD.x + i * 3, s * (FIELD.z + 0.2)]); for (const s of [-1, 1]) for (const z of [-12.5, -9.3, -6.1, -2.9, 2.9, 6.1, 9.3, 12.5]) posts.push([s * (FIELD.x + 0.2), z]);
   for (const [x, z] of posts) { if (Math.abs(x) < (T.gate || 0)) continue; // the train needs this way
     b.box(0.16, 1.15, 0.16, { color: '#3a4056', at: [x, 0.55, z] }); b.box(0.18, 0.1, 0.18, { color: glow(AMBER, 1.4), at: [x, 1.15, z] }); }
   // the catapults: a shining plate on the floor with arrows both ways, and a rail on the wall
@@ -119,11 +119,14 @@ export function createPlace(scene, teams, arena) {
     for (const e of [-1, 1]) for (const k of [0.35, 0.85]) for (const q of [-1, 1]) b.box(0.5, 0.05, 0.1, { color: c, at: [x + e * k, 0.04, at + q * 0.17], rot: [0, e * q * 0.75, 0] });
     b.box(SLING.half * 2, 0.22, 0.22, { color: c, at: [x, 0.9, z + s * 0.1] }); for (const e of [-1, 1]) b.box(0.3, 1.3, 0.4, { color: '#2a2f41', at: [x + e * SLING.half, 0.65, z + s * 0.15] });
   }
+  // the hatch in the middle that shoots the ball up at a kick-off
+  b.add(new THREE.CylinderGeometry(0.95, 1.05, 0.05, 20), { color: '#1b1f2e', at: [0, 0.02, 0] }); b.add(new THREE.TorusGeometry(0.95, 0.05, 6, 28), { color: glow('#ffffff', 0.9), at: [0, 0.04, 0], rot: [Math.PI / 2, 0, 0] });
+  for (let i = 0; i < 3; i++) b.box(0.8, 0.03, 0.05, { color: glow(AMBER, 0.9), at: [Math.cos(i * 2.0944) * 0.42, 0.055, -Math.sin(i * 2.0944) * 0.42], rot: [0, i * 2.0944, 0] });
   const still = new THREE.Mesh(b.build(), solid()); still.receiveShadow = true; root.add(still);
   const goals = goalLights(teams); root.add(goals.mesh); const push = [9, 9]; // seconds since the last goal
 
   const panes = [];
-  for (const s of [-1, 1]) { for (let i = 0; i < 18; i++) panes.push([-FIELD.x + 1.5 + i * 3, s * (FIELD.z + 0.2), 2.9, 0, 0.7, 0.85]); for (const z of [-13.3, -10.15, -7.25, -4.35, 4.35, 7.25, 10.15, 13.3]) panes.push([s * (FIELD.x + 0.2), z, 2.9, Math.PI / 2, 0.7, 0.85]); }
+  for (const s of [-1, 1]) { for (let i = 0; i < FIELD.x * 2 / 3; i++) panes.push([-FIELD.x + 1.5 + i * 3, s * (FIELD.z + 0.2), 2.9, 0, 0.7, 0.85]); for (const z of [-14.2, -10.9, -7.7, -4.5, 4.5, 7.7, 10.9, 14.2]) panes.push([s * (FIELD.x + 0.2), z, 3.2, Math.PI / 2, 0.7, 0.85]); }
   const walls = panes.length, coilAt = COILS.map((d) => [d.x, 0, d.z + Math.sign(d.z) * 1.25]);
   for (const [x, , z] of coilAt) panes.push([x, z, 5, Math.PI / 2, 2.6, 4.6]); // the lightning around a coil, only after a hit
   const { mesh: power, flare } = current(panes, new THREE.Vector3(...new THREE.Color(VIOLET).toArray()), walls), hot = flare.array; root.add(power);
@@ -142,8 +145,8 @@ export function createPlace(scene, teams, arena) {
   bodies.box(0.62, 0.2, 0.3, { color: '#2e3454', at: [0, 0.74, 0] }); for (const e of [-1, 1]) bodies.box(0.11, 0.62, 0.11, { color: '#3d446b', at: [e * 0.3, 1.12, 0.05], rot: [0, 0, -e * 0.25] }); // the arms are below the shoulders until they cheer
   eyes.box(0.32, 0.08, 0.1, { color: '#ffffff', at: [0, 1.03, 0.17] }); eyes.box(0.07, 0.2, 0.28, { color: '#ffffff', at: [0, 1.27, -0.02] });
   const spots = [], r = dice(31);
-  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) for (let i = 0; i < 52; i++) if (r() < 0.86) spots.push([-29 + i * 1.12 + r() * 0.4, k * 0.5 + 0.12, s * (FIELD.z + 3 + k * 1.15), s > 0 ? Math.PI : 0]);
-  for (const s of [-1, 1]) for (let k = 0; k < 2; k++) for (let i = 0; i < 27; i++) if (r() < 0.86) spots.push([s * (FIELD.x + 3.5 + k * 1.2), 0, -FIELD.z + i * 1.12 + r() * 0.4, -s * Math.PI / 2]);
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) for (let i = 0; i < 57; i++) if (r() < 0.86) spots.push([-FIELD.x - 2 + i * 1.12 + r() * 0.4, k * 0.5 + 0.12, s * (FIELD.z + 3 + k * 1.15), s > 0 ? Math.PI : 0]);
+  for (const s of [-1, 1]) for (let k = 0; k < 2; k++) for (let i = 0; i < 29; i++) if (r() < 0.86) spots.push([s * (FIELD.x + 3.5 + k * 1.2), 0, -FIELD.z + i * 1.12 + r() * 0.4, -s * Math.PI / 2]);
   // they jump in the graphics chip, so the matrices stay as they are
   const beat = { time: { value: 0 }, joy: { value: 0 }, still: { value: 0 } }, jump = (material) => {
     material.onBeforeCompile = (k) => {
