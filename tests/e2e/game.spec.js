@@ -171,3 +171,14 @@ test('last shift: a thumb pushes the crew, pause, the end shows the gates, and t
   await page.locator('[data-act=shiftpause]').tap(); await page.locator('[data-screen=pause] [data-act=home]').tap();
   await solo(page); await page.evaluate(() => __game.run(2)); expect(await page.evaluate(() => [__game.mode, __game.kind])).toEqual(['match', 'solo']);
 });
+
+test('last shift: every level can be chosen and drawn, a win is kept and leads to the next one', async ({ page }) => {
+  await open(page); await manual(page); await page.locator('[data-screen=menu] [data-act=shift]').tap();
+  for (const v of [2, 1, 0]) {
+    await page.locator(`[data-act=street][data-v="${v}"]`).tap(); await expect(page.locator(`[data-act=street][data-v="${v}"]`)).toHaveAttribute('aria-checked', 'true');
+    await page.locator('[data-screen=shift] [data-act=shiftgo]').tap(); await page.evaluate(() => { for (let i = 0; i < 95 && !__game.shift.boss; i++) { __game.shift.n = __game.shift.t < 60 ? 900 : 150; if (__game.shift.t > 66) __game.shift.tempo = 0; __game.run(1); } }); expect(await page.evaluate(() => __game.shift.boss.kind)).toBe(['plain', 'guard', 'thrower'][v]);
+    if (v) { await page.locator('[data-act=shiftpause]').tap(); await page.locator('[data-screen=pause] [data-act=home]').tap(); await page.locator('[data-screen=menu] [data-act=shift]').tap(); }
+  }
+  await page.evaluate(() => { __game.shift.boss.hp = 1; __game.shift.n = 900; for (let i = 0; i < 20 && __game.shift.phase === 'play'; i++) __game.run(1); __game.run(3); });
+  await page.locator('[data-act=shiftnext]').tap(); await expect(page.locator('[data-act=street][data-v="1"]')).toHaveAttribute('aria-checked', 'true'); await expect(page.locator('[data-act=street][data-v="0"]')).toHaveClass(/done/);
+});

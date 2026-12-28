@@ -1,17 +1,23 @@
 // The street of "last shift": a scene of its own. Reads the state of sim/shift.js, never changes it.
 // Way in front of the barricade -> x, across -> z, so the camera looks along +x like in a match, and fx.js works here too.
 import * as THREE from 'three';
-import { FOES, ROAD, WEAPONS } from '../shared/shift.js';
+import { FOES, LEVELS, ROAD, THROW, TRAIN, WEAPONS } from '../shared/shift.js';
 import { t } from '../shared/i18n.js';
 import { widthOf } from '../sim/shift.js';
 import { Builder, canvasTexture, clamp, glow, glowing, linear } from './geo.js';
-import { DISC, R, RING, STREAK, createFx } from './fx.js';
+import { BAR, BEAM, DISC, R, RING, STREAK, createFx } from './fx.js';
 import { dice, free, sign } from './tools.js';
 
 const OFF = 22, X = (d) => d - OFF; // the middle of the road is the middle of the scene
 const FOV = 40, CREW = 72, MANY = 150, BALLS = 260;
 const ACID = '#c6ff2e', PINK = '#ff2e7e', GOLD = '#ffc53a', CYAN = '#3fe0ff', VIOLET = '#9a6bff', RED = '#ff4a2e';
 const BLOOD = ['#c0101c', '#7d0810', '#e8252f'];
+// Every level has its own light, its own edges and its own sign
+const LOOK = {
+  gasse: { sky: '#0a0718', road: '#ffffff', light: '#8f86ff', sun: '#fff0e0', edge: [PINK, CYAN], sign: ['RABATZ', PINK, 'SPERRZONE'], boss: ['#33302f', '#5a4a48', RED, '#d9803c'] },
+  kuehl: { sky: '#0c2036', road: '#a9dcff', light: '#a8d8ff', sun: '#e8f6ff', edge: ['#7fe0ff', '#ffffff'], sign: ['FROST', '#7fe0ff', 'KÜHLHAUS 9'], boss: ['#14306e', '#3f78c8', '#7fe0ff', '#b9e4ff'] },
+  linie: { sky: '#14100a', road: '#ffdfae', light: '#c8a878', sun: '#ffe2b0', edge: [GOLD, '#ff8420'], sign: ['LINIE 0', GOLD, 'KEIN ZUTRITT'], boss: ['#3c3020', '#6a5230', GOLD, '#e0a030'] },
+};
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 // ---- a small clone that looks along +x. Hundreds of them are one draw call, the shader moves the legs ----
@@ -53,11 +59,12 @@ function label(w, h) {
   return { mesh, set(big, small, color) { const key = `${big}|${small}|${color}`; if (key === now) return; now = key; const c = tex.image; drawText(c.getContext('2d'), c.width, c.height, big, small, color); tex.needsUpdate = true; } };
 }
 
-export const gateText = (g, tempo = 0) => (g.kind === 'add' ? `${g.n < 0 ? '−' : '+'}${Math.abs(g.n)}` : g.kind === 'times' ? `×${String(g.n)}` : t(tempo < WEAPONS.length - 1 ? `shift.w.${WEAPONS[tempo + 1].id}` : 'shift.power'));
+export const gateText = (g, tempo = 0) => (g.kind === 'add' ? `${g.n < 0 ? '−' : '+'}${Math.abs(g.n)}` : g.kind === 'times' ? `×${String(g.n)}` : t(g.kind === 'tempo' && tempo < WEAPONS.length - 1 ? `shift.w.${WEAPONS[tempo + 1].id}` : 'shift.power'));
 
-export function createShiftView(calm) {
-  const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a0718').convertSRGBToLinear(); scene.fog = new THREE.Fog(scene.background.getHex(), 48, 92);
-  scene.add(new THREE.HemisphereLight('#8f86ff', '#2a1030', 0.75)); const sun = new THREE.DirectionalLight('#fff0e0', 1.05); sun.position.set(-14, 20, 8); scene.add(sun);
+export function createShiftView(calm, id = 'gasse') {
+  const look = LOOK[id] || LOOK.gasse;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(look.sky).convertSRGBToLinear(); scene.fog = new THREE.Fog(scene.background.getHex(), 48, 92);
+  scene.add(new THREE.HemisphereLight(look.light, '#2a1030', 0.75)); const sun = new THREE.DirectionalLight(look.sun, 1.05); sun.position.set(-14, 20, 8); scene.add(sun);
   const fx = createFx(scene, calm), rand = dice(97);
 
   // ---- street and houses ----
@@ -67,11 +74,11 @@ export function createShiftView(calm) {
     g.fillStyle = '#5a4fa8'; for (let y = 0; y < 1024; y += 128) g.fillRect(125, y, 6, 64);
     g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 3; for (let y = 32; y < 1024; y += 128) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); }
   });
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD.half * 2, 74), new THREE.MeshPhongMaterial({ map: ground, shininess: 60, specular: 0x443a66 })); road.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); road.position.x = 9; scene.add(road);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD.half * 2, 74), new THREE.MeshPhongMaterial({ map: ground, color: linear(look.road), shininess: 60, specular: 0x443a66 })); road.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); road.position.x = 9; scene.add(road);
   const around = new THREE.Mesh(new THREE.PlaneGeometry(140, 90), new THREE.MeshPhongMaterial({ color: linear('#0d0a1c') })); around.rotation.x = -Math.PI / 2; around.position.y = -0.05; scene.add(around);
   const side = new Builder(), windows = canvasTexture(128, 256, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 256); for (let y = 6; y < 250; y += 16) for (let x = 6; x < 122; x += 15) if (rand() < 0.34) { g.fillStyle = ['#ffb765', '#8f7bff', '#ff5c98', '#5fd8ff'][Math.floor(rand() * 4)]; g.globalAlpha = 0.35 + rand() * 0.6; g.fillRect(x, y, 8, 9); } g.globalAlpha = 1; });
   for (const s of [-1, 1]) {
-    side.box(74, 0.7, 0.3, { color: '#2b2450', at: [9, 0.35, s * (ROAD.half + 0.2)] }); side.box(74, 0.09, 0.12, { color: glow(s < 0 ? PINK : CYAN, 1.2), at: [9, 0.76, s * (ROAD.half + 0.14)] });
+    side.box(74, 0.7, 0.3, { color: '#2b2450', at: [9, 0.35, s * (ROAD.half + 0.2)] }); side.box(74, 0.09, 0.12, { color: glow(look.edge[s < 0 ? 0 : 1], 1.2), at: [9, 0.76, s * (ROAD.half + 0.14)] });
     let x = -26; while (x < 46) {
       const w = 5 + rand() * 6, h = 4 + rand() * 9, m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 7), new THREE.MeshPhongMaterial({ color: linear(['#1c1738', '#241a40', '#16203c'][Math.floor(rand() * 3)]), emissive: '#ffffff', emissiveMap: windows, emissiveIntensity: 0.75 }));
       m.position.set(x + w / 2, h / 2, s * (ROAD.half + 5.2 + rand() * 1.4)); scene.add(m);
@@ -80,7 +87,9 @@ export function createShiftView(calm) {
     }
   }
   scene.add(new THREE.Mesh(side.build(), glowing(new THREE.MeshPhongMaterial({ vertexColors: true }))));
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 3.2), new THREE.MeshBasicMaterial({ map: sign('RABATZ', PINK, 'SPERRZONE') })); board.position.set(X(ROAD.far) + 6, 5, 0); board.rotation.y = -Math.PI / 2; scene.add(board);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 3.2), new THREE.MeshBasicMaterial({ map: sign(...look.sign) })); board.position.set(X(ROAD.far) + 6, 5, 0); board.rotation.y = -Math.PI / 2; scene.add(board);
+
+  const metal = () => glowing(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x8890a8 }));
 
   // ---- barricade ----
   const wall = new Builder();
@@ -95,7 +104,12 @@ export function createShiftView(calm) {
     runner: { mesh: many(smallClone({ suit: '#4c3a26', plate: '#d08a2c', neon: GOLD, wide: 0.8 }), runner(1.1), MANY), size: 0.78 },
     heavy: { mesh: many(smallClone({ suit: '#3a2220', plate: '#b34a30', neon: RED, wide: 1.35, horns: true }), runner(0.55), 40), size: 1.35 },
   };
-  const shades = many(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.4, depthWrite: false }), CREW + MANY);
+  for (const [k, o] of Object.entries({
+    shield: { suit: '#14306e', plate: '#3f78c8', neon: '#7fe0ff' }, twin: { suit: '#3d1d5c', plate: '#9a4fd8', neon: '#e08bff', wide: 1.3 }, thrower: { suit: '#5a1414', plate: '#d8362e', neon: '#ffffff', horns: true }, gold: { suit: '#8a6a14', plate: '#ffd23f', neon: '#fff2a0' },
+  })) kinds[k] = { mesh: many(smallClone(o), runner(k === 'thrower' ? 0.3 : 0.7), 40), size: k === 'twin' ? 1.05 : 0.9 };
+  const pane = new Builder(); pane.box(0.1, 1.35, 1.15, { color: '#8fb6e8', at: [0, 0.8, 0] }); for (const y of [1.2, 0.4]) pane.box(0.05, 0.12, 1.0, { color: glow('#7fe0ff', 1.3), at: [-0.07, y, 0] });
+  const shields = many(pane.build(), metal(), 40), rock = new Builder(); rock.ball(1, { color: glow('#ff3a2e', 1.1) }, 8, 6); const stones = many(rock.build(), metal(), 24), SHADES = CREW + MANY + 40;
+  const shades = many(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.4, depthWrite: false }), SHADES);
   const balls = many(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial(), BALLS); balls.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BALLS * 3), 3);
 
   // ---- the weapon on the barricade: nothing, slings, railgun ----
@@ -103,12 +117,25 @@ export function createShiftView(calm) {
   const gun = new Builder(); gun.box(1.5, 0.5, 1.1, { color: '#2e2a4a', at: [-0.3, 0.7, 0] }); gun.box(0.6, 0.7, 0.7, { color: '#46406e', at: [-0.6, 0.35, 0] });
   for (const s of [-1, 1]) { gun.box(3.4, 0.24, 0.2, { color: '#b9c2e6', at: [1.4, 0.95, s * 0.36] }); gun.box(3.3, 0.07, 0.07, { color: glow(CYAN, 1.6), at: [1.4, 1.0, s * 0.22] }); }
   for (let i = 0; i < 4; i++) for (const s of [-1, 1]) gun.box(0.16, 0.44, 0.14, { color: glow(i % 2 ? VIOLET : CYAN, 1.1), at: [0.3 + i * 0.75, 0.95, s * 0.52] });
-  const metal = () => glowing(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x8890a8 })), arms = [null, new THREE.Mesh(slings.build(), metal()), new THREE.Mesh(gun.build(), metal())];
+  const arms = [null, new THREE.Mesh(slings.build(), metal()), new THREE.Mesh(gun.build(), metal())];
   for (const a of arms) if (a) { a.visible = false; scene.add(a); }
 
+  // ---- ice below the crew, train ----
+  if (id === 'kuehl') { const ice = new THREE.Mesh(new THREE.PlaneGeometry(9, ROAD.half * 2), new THREE.MeshPhongMaterial({ color: linear('#9fe4ff'), transparent: true, opacity: 0.4, shininess: 160, specular: 0xffffff })); ice.rotation.x = -Math.PI / 2; ice.position.set(X(-4.2), 0.02, 0); scene.add(ice); }
+  let train = null;
+  const crossings = new Set((LEVELS.find((l) => l.id === id)?.script || []).filter((e) => e.train).map((e) => e.train));
+  if (crossings.size) {
+    const b = new Builder(); b.box(2.6, 2.3, 26, { color: '#5d6478', at: [0, 1.35, 0] }); b.box(2.3, 0.25, 26, { color: '#c9b26a', at: [0, 2.6, 0] });
+    for (let i = 0; i < 11; i++) b.box(0.08, 0.8, 1.5, { color: glow('#ffe2a0', 1.1), at: [-1.33, 1.75, -11.5 + i * 2.3] }); b.box(0.08, 0.18, 26, { color: glow(RED, 1), at: [-1.33, 0.75, 0] }); for (const s of [-1, 1]) b.box(2, 0.5, 0.1, { color: glow('#ffffff', 1.6), at: [0, 1, s * 13] });
+    train = new THREE.Mesh(b.build(), metal()); train.visible = false; scene.add(train);
+    const rails = new Builder(); for (const d of crossings) { for (const s of [-1, 1]) rails.box(0.14, 0.1, 40, { color: '#aab0c4', at: [X(d) + s * 0.8, 0.05, 0] }); for (let z = -10; z <= 10; z++) rails.box(2.2, 0.05, 0.3, { color: '#3c3424', at: [X(d), 0.02, z] }); } scene.add(new THREE.Mesh(rails.build(), metal()));
+  }
+
   // ---- boss ----
-  const boss = new THREE.Group(), body = new THREE.InstancedMesh(smallClone({ suit: '#33302f', plate: '#5a4a48', neon: RED, wide: 1.45, horns: true }), runner(0.35), 1); body.setMatrixAt(0, M.identity()); body.frustumCulled = false; boss.add(body); boss.visible = false; scene.add(boss);
-  const plates = [[0.36, 1.2, 0, 0.12, 0.6, 0.78], [0.1, 1.5, 0.66, 0.6, 0.3, 0.4], [0.1, 1.5, -0.66, 0.6, 0.3, 0.4], [0.26, 0.45, 0.26, 0.12, 0.5, 0.36], [0.26, 0.45, -0.26, 0.12, 0.5, 0.36]].map(([x, y, z, w, h, d]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshPhongMaterial({ color: linear('#d9803c'), shininess: 90, specular: 0xaa8866 })); m.position.set(x, y, z); boss.add(m); return m; });
+  const boss = new THREE.Group(), body = new THREE.InstancedMesh(smallClone({ suit: look.boss[0], plate: look.boss[1], neon: look.boss[2], wide: 1.45, horns: true }), runner(0.35), 1); body.setMatrixAt(0, M.identity()); body.frustumCulled = false; boss.add(body); boss.visible = false; scene.add(boss);
+  const plates = [[0.36, 1.2, 0, 0.12, 0.6, 0.78], [0.1, 1.5, 0.66, 0.6, 0.3, 0.4], [0.1, 1.5, -0.66, 0.6, 0.3, 0.4], [0.26, 0.45, 0.26, 0.12, 0.5, 0.36], [0.26, 0.45, -0.26, 0.12, 0.5, 0.36]].map(([x, y, z, w, h, d]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshPhongMaterial({ color: linear(look.boss[3]), shininess: 90, specular: 0xaa8866 })); m.position.set(x, y, z); boss.add(m); return m; });
+
+  const guard = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 2.1, 20, 1, true, -1.2, 2.4), new THREE.MeshBasicMaterial({ color: linear('#7fe0ff'), transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })); guard.position.y = 1; guard.rotation.y = Math.PI / 2; guard.visible = false; boss.add(guard);
 
   const count = label(3, 1.3); scene.add(count.mesh);
   const things = new Map(); // gates and boxes by id
@@ -116,7 +143,7 @@ export function createShiftView(calm) {
     const group = new THREE.Group(), panes = r.gates.map((_, i) => {
       const z = (i ? 1 : -1) * ROAD.half / 2, mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }), pane = new THREE.Mesh(new THREE.PlaneGeometry(ROAD.half - 0.5, 2.3), mat); pane.rotation.y = -Math.PI / 2; pane.position.set(0, 1.25, z);
       const edge = new THREE.MeshBasicMaterial(), bars = [[0, 2.45, ROAD.half - 0.3, 0.14], [ROAD.half / 2 - 0.2, 1.22, 0.14, 2.5], [-ROAD.half / 2 + 0.2, 1.22, 0.14, 2.5]].map(([q, y, w, h]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, h, w), edge); m.position.set(0, y, z + q); return m; });
-      const text = label(4.3, 1.9); text.mesh.position.set(0, 1.35, z); group.add(pane, ...bars, text.mesh); return { mat, edge, text, pulse: 0 };
+      const text = label(4.3, 1.9); text.mesh.position.set(0, 1.35, z); const box = new THREE.Group(); box.add(pane, ...bars, text.mesh); group.add(box); return { box, home: z, mat, edge, text, pulse: 0 };
     });
     scene.add(group); return { group, panes };
   }
@@ -137,9 +164,10 @@ export function createShiftView(calm) {
       alive.add(r.id); let o = things.get(r.id); if (!o) things.set(r.id, o = makeRow(r));
       o.group.position.x = X(r.d);
       r.gates.forEach((g, i) => {
-        const p = o.panes[i], bad = g.kind === 'add' && g.n < 0, up = g.kind === 'add' && g.n < g.max, c = bad ? PINK : g.kind === 'tempo' ? CYAN : ACID;
+        const p = o.panes[i], bad = g.kind === 'add' && g.n < 0, up = g.kind === 'add' && g.n < g.max, c = bad ? PINK : g.kind === 'tempo' ? CYAN : g.kind === 'power' ? '#ff9a3f' : ACID, k = r.turn * r.turn * (3 - 2 * r.turn);
+        p.box.position.z = -2 * p.home * k; p.box.position.x = (i ? 1 : -1) * Math.sin(k * Math.PI) * 1.6;
         p.pulse = Math.max(0, p.pulse - 0.06); p.mat.color.copy(linear(c)); p.edge.color.copy(linear(c)); p.mat.opacity = 0.2 + p.pulse * 0.2;
-        p.text.set(gateText(g, s.tempo), up ? t('shift.hitme') : g.kind === 'tempo' ? t('shift.faster') : g.kind === 'add' ? t('shift.max') : '', '#ffffff'); p.text.mesh.quaternion.copy(cam.quaternion); p.text.mesh.scale.setScalar(1 + (calm ? 0 : p.pulse * 0.16));
+        p.text.set(gateText(g, s.tempo), g.half ? t('shift.half') : up ? t('shift.hitme') : g.kind === 'power' ? '×1.5' : g.kind === 'tempo' ? t('shift.faster') : g.kind === 'add' ? t('shift.max') : '', '#ffffff'); p.text.mesh.quaternion.copy(cam.quaternion); p.text.mesh.scale.setScalar(1 + (calm ? 0 : p.pulse * 0.16));
       });
     }
     for (const q of s.boxes) { alive.add(q.id); let o = things.get(q.id); if (!o) things.set(q.id, o = makeBox(q)); o.group.position.set(X(q.d), 0, q.x); o.text.set(t(`shift.gift.${q.gift}`), t(`shift.box.${q.kind}`), q.kind === 'bank' ? CYAN : '#ff8a70'); o.text.mesh.quaternion.copy(cam.quaternion); }
@@ -170,9 +198,26 @@ export function createShiftView(calm) {
       fx.flat(RING, X(-1.1), s.x, 1.1 + half, ACID, 0.5, 0.08);
 
       // ---- foes ----
-      const live = { grunt: 0, runner: 0, heavy: 0 };
-      for (const f of s.foes) { const k = kinds[f.kind], i = live[f.kind]; if (i >= k.mesh.instanceMatrix.count) continue; live[f.kind]++; const big = k.size * (f.hit > 0 && !calm ? 1.1 : 1); place(k.mesh, i, X(f.d), 0, f.x, Math.PI, big); if (shade < CREW + MANY) place(shades, shade++, X(f.d), 0.015, f.x, 0, FOES[f.kind].r * 0.95); if (f.kind === 'heavy' && f.hp < f.max) fx.face(5, X(f.d), 3.1, f.x, 0.8, RED, 1, f.hp / f.max, 0.12, true); }
-      for (const [k, v] of Object.entries(live)) fresh(kinds[k].mesh, v); fresh(shades, shade);
+      const live = Object.fromEntries(Object.keys(kinds).map((k) => [k, 0])); let up = 0;
+      for (const f of s.foes) { const k = kinds[f.kind], i = live[f.kind]; if (i >= k.mesh.instanceMatrix.count) continue; live[f.kind]++; const big = k.size * (f.hit > 0 && !calm ? 1.1 : 1); place(k.mesh, i, X(f.d), 0, f.x, Math.PI, big); if (f.shield > 0 && up < 40) place(shields, up++, X(f.d) - 0.75, 0, f.x, 0, 0.95); if (f.kind === 'gold') fx.flat(DISC, X(f.d), f.x, 1.5, GOLD, 0.7);
+        if (shade < SHADES) place(shades, shade++, X(f.d), 0.015, f.x, 0, FOES[f.kind].r * 0.95); if (['heavy', 'gold', 'thrower'].includes(f.kind) && f.hp < f.max) fx.face(BAR, X(f.d), 3.1, f.x, 0.8, RED, 1, f.hp / f.max, 0.12, true); }
+      for (const [k, v] of Object.entries(live)) fresh(kinds[k].mesh, v); fresh(shields, up);
+
+      // ---- stones: a ring shows where they come down ----
+      let q = 0;
+      for (const o of s.stones) {
+        if (q >= 24) break; const left = o.d / THROW.speed, y = 0.9 + Math.min(3, o.d * 0.22);
+        place(stones, q++, X(o.d), y, o.x, clock * 6, THROW.r * 1.3); if (shade < SHADES) place(shades, shade++, X(o.d), 0.02, o.x, 0, 0.35); fx.flat(RING, X(-0.4), o.x + o.vx * left, 0.9 + left * 0.8, RED, 1, 0.16); fx.face(DISC, X(o.d), y, o.x, 1, RED, 0.6);
+      }
+      fresh(stones, q); fresh(shades, shade);
+
+      // ---- train ----
+      const T = s.train;
+      if (train) {
+        train.visible = T?.phase === 'on';
+        if (T?.phase === 'on') { train.position.set(X(T.d), 0, T.dir * (1 - T.t / TRAIN.on * 2) * 20); if (!calm) shake = Math.max(shake, 0.35); }
+        if (T?.phase === 'warn') { const a = calm ? 0.6 : 0.45 + 0.25 * Math.sin(clock * 7); for (let i = -2; i <= 2; i++) fx.flat(DISC, X(T.d), i * 2.2, 2, RED, a, 0, 0, 1.6); fx.line(BEAM, X(T.d), 1.2, -T.dir * 9, 0, 0, T.dir * 16, 2.2, '#fff2c0', 1 - T.t / TRAIN.warn); }
+      }
 
       // ---- balls ----
       let j = 0; const rail = s.tempo > 1;
@@ -186,7 +231,7 @@ export function createShiftView(calm) {
 
       // ---- boss ----
       const o = s.boss; boss.visible = !!o && s.phase !== 'won';
-      if (o) { const step = calm ? 0 : Math.abs(Math.sin(clock * 3.2)); boss.position.set(X(o.d) + 0.8, step * 0.18, o.x); boss.rotation.set(0, Math.PI, calm ? 0 : Math.sin(clock * 3.2) * 0.05); boss.scale.setScalar(2.9); plates.forEach((p, i) => { p.visible = i < o.plates; }); if (boss.visible) { fx.flat(4, X(o.d) + 0.8, o.x, 2.4, '#000000', 0.7); if (!calm && step < 0.08) shake = Math.max(shake, 0.25); } }
+      if (o) { const step = calm ? 0 : Math.abs(Math.sin(clock * 3.2)); boss.position.set(X(o.d) + 0.8, step * 0.18, o.x); boss.rotation.set(0, Math.PI, calm ? 0 : Math.sin(clock * 3.2) * 0.05); boss.scale.setScalar(2.9); guard.visible = o.closed; plates.forEach((p, i) => { p.visible = i < o.plates; }); if (boss.visible) { fx.flat(4, X(o.d) + 0.8, o.x, 2.4, '#000000', 0.7); if (!calm && step < 0.08) shake = Math.max(shake, 0.25); } }
       placeGates(s, cam); fx.end(dt);
     },
     event(e) {
@@ -195,11 +240,16 @@ export function createShiftView(calm) {
       if (e.type === 'ko') {
         const heavy = e.kind === 'heavy', many = calm ? 0 : heavy ? 16 : 6;
         for (let i = 0; i < many; i++) fx.spark(x, 0.9, z, 2 + R(3), 1.5 + Math.random() * 4, R(4), 0.1 + Math.random() * 0.08, 0.7, BLOOD[i % 3], 14);
-        fx.stain(x, z, heavy ? 0.9 : 0.35 + Math.random() * 0.25); if (heavy || Math.random() < 0.3) fx.plates(heavy ? 5 : 1, x, z, 4, 0, heavy ? '#b34a30' : '#d43f7c', 4); if (heavy) { hit(0.5); fx.wave(x, z, 2.4, 0.35, '#ffffff', { alpha: 0.6 }); }
+        fx.stain(x, z, heavy ? 0.9 : 0.35 + Math.random() * 0.25); if (heavy || Math.random() < 0.3) fx.plates(heavy ? 5 : 1, x, z, 4, 0, heavy ? '#b34a30' : look.edge[0], 4); if (heavy) { hit(0.5); fx.wave(x, z, 2.4, 0.35, '#ffffff', { alpha: 0.6 }); }
       }
       if (e.type === 'charge') { const row = [...things.values()].find((o) => o.panes && Math.abs(o.group.position.x - x) < 2.5); if (row) row.panes[z < 0 ? 0 : 1].pulse = 1; fx.burst(2, x, 1.2, z, 3, ['#ffffff', ACID], 0.07, 0.25); }
       if (e.type === 'hit') { fx.burst(e.big ? 10 : 2, x - 1.5, 1.5 + Math.random() * 3, z, 5, ['#ffffff', '#ffab2e'], 0.09, 0.3); }
       if (e.type === 'ping' || e.type === 'crack') fx.burst(3, x - 1, 1, z, 3, [e.type === 'crack' ? CYAN : '#8a93aa'], 0.07, 0.25);
+      if (e.type === 'gold') { fx.burst(26, x, 1, z, 7, ['#ffffff', GOLD, '#fff2a0'], 0.12, 0.7); fx.wave(x, z, 3, 0.5, GOLD); }
+      if (e.type === 'guard') fx.wave(x, z, 4, 0.4, '#7fe0ff');
+      if (e.type === 'trainIn') hit(0.9);
+      if (e.type === 'toss') fx.wave(x, z, 1.4, 0.25, RED);
+      if (e.type === 'miss') fx.burst(8, X(-0.4), 0.3, z, 4, ['#ff8a2a', '#8a93aa'], 0.1, 0.4);
       if (e.type === 'plate') { fx.plates(9, x, z, -6, 0, '#d9803c', 7); fx.burst(24, x, 3, z, 8, ['#ffffff', '#ffab2e', RED], 0.12, 0.6); fx.wave(x, z, 4.5, 0.5, GOLD); hit(0.8); }
       if (e.type === 'open') { fx.burst(24, x, 1, z, 7, ['#ffffff', CYAN, ACID], 0.11, 0.6); fx.wave(x, z, 3.5, 0.5, CYAN); hit(0.4); }
       if (e.type === 'gate') { fx.wave(X(0), z, 3.4, 0.45, e.good ? ACID : PINK); fx.burst(18, X(0), 1, z, 6, ['#ffffff', e.good ? ACID : PINK], 0.1, 0.5); }
@@ -208,6 +258,7 @@ export function createShiftView(calm) {
       if (e.type === 'won') { for (let i = 0; i < 4; i++) fx.wave(x, z, 4 + i * 2, 0.6 + i * 0.12, i % 2 ? '#ffffff' : GOLD, { wait: i * 0.1 }); fx.burst(80, x, 3, z, 11, [...BLOOD, '#ffab2e', '#ffffff'], 0.16, 1.2); fx.plates(20, x, z, 0, 0, '#d9803c', 9); for (let i = 0; i < 8; i++) fx.stain(x + R(3), z + R(2.5), 0.6 + Math.random()); hit(1.2); }
     },
     clear() { fx.clear(); shown = 0; shake = kick = 0; for (const [, o] of things) { scene.remove(o.group); free(o.group); } things.clear(); },
+    dispose() { view.clear(); free(scene); },
   };
   return view;
 }

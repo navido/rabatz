@@ -229,10 +229,10 @@ export function createView(canvas) {
     lamps(stage.name === 'champion' ? 0.55 : 1); fx.move(close); ballBox.visible = !stage.name; if (stage.name) holo.update(null); if (stage.name !== 'champion') homeSpots();
   }
 
-  let street = null; // the scene of "last shift", built when it is opened for the first time
+  let street = null, level = ''; // the scene of "last shift", built when it is opened for the first time
   const view = {
     calm,
-    shift(on) { if (on && !street) street = createShiftView(calm); street?.clear(); },
+    shift(id) { if (id && level !== id) { street?.dispose(); street = createShiftView(calm, id); level = id; } street?.clear(); }, // id of a level, null = closed
     shiftEvent(e) { street.event(e); },
     renderShift(s, dt) {
       dt = clamp(num(dt), 0, 0.1); renderer.info.reset(); street.update(s, dt, cam, W, H, lens, low > 0);

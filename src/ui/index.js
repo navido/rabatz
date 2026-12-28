@@ -93,7 +93,7 @@ export function createUI(root, { teams, settings, on }) {
     timer = setTimeout(() => { msg.hidden = true; rank = -1; }, m.ms);
   }
   const api = {
-    say, shift(card) { shift.pick(card); show('shift'); }, shiftUpdate: shift.update, shiftEnd(o) { shift.end(o); show('shiftend'); },
+    say, shift(o) { shift.pick(o); show('shift'); }, shiftUpdate: shift.update, shiftEnd(o) { shift.end(o); show('shiftend'); },
     video, show, texts, setTeams,
     menu({ stars = 0 } = {}) { const n = $('.menu .tally'); n.hidden = !stars; text(ref('menuStars'), `${stars}/${MAX_STARS}`); show('menu'); },
     tour(o) { show('tour'); lastTour = { ...o }; tour.render(lastTour); },

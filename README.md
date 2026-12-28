@@ -3,7 +3,7 @@
 Illegal clone handball in five arenas of a neon city. Five runners and a keeper per crew, electric walls, no referee. For adults: there is blood.
 
 - **Alone** on a tour against five crews: easy, pro or bloodbath. A 3D map of the city leads to the arenas, and a helicopter flies you in
-- **Last shift** (prototype): one thumb pushes the crew behind a barricade. It throws by itself, gates make it larger or faster, up to a ball railgun, and a boss waits at the end
+- **Last shift** (prototype): one thumb pushes the crew behind a barricade. It throws by itself, gates make it larger or faster, up to a ball railgun. Three levels, each with its own foes, dangers and boss
 - **Two phones** in the same Wi-Fi or hotspot, directly connected with two QR codes, without a server
 
 Hold the phone upright. You always play upwards, also on the second phone. A match takes about three minutes.

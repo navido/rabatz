@@ -229,7 +229,7 @@ const ui = createUI(root, {
     link() { drop(); mode = 'link'; quiet(); const text = linkProblem(); ui.link(text ? { text } : { pick: true }); },
     host, join: () => join(), answer: () => scan('link.scan2', 'answer'), code: take,
     async copy() { try { await navigator.clipboard.writeText(code); ui.copied(); } catch { /* not allowed */ } },
-    shift() { drop(); mode = 'shift'; input.setEnabled(false); shift.open(); }, card: (v) => { shift.choose(v); audio.event({ type: 'click' }); }, shiftgo: () => shift.start(), shiftpause: () => pause(),
+    shift() { drop(); mode = 'shift'; input.setEnabled(false); shift.open(); }, card: (v) => { shift.choose(v); audio.event({ type: 'click' }); }, shiftgo: () => shift.start(), shiftpause: () => pause(), street: (v) => { shift.level(Number(v)); audio.event({ type: 'click' }); }, shiftnext: () => shift.next(),
     how: () => ui.show('how'), home, pause: () => pause(), resume: () => resume(), again,
     settings() { audio.setOn(settings.sound); audio.event({ type: 'click' }); try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private mode */ } },
   },
