@@ -19,9 +19,10 @@ export const TUNE = {
   catch: 0.75, jumpTime: 0.55, volt: 7, itemTime: 7, keeperHold: 1.8,
   slam: 45, slamHot: 80, shock: 28, hit: 40, hard: 0.72, heal: 1.5,
   runUp: 1.1, fast: 0.12, fastBall: 0.3, slingTime: 1.1, sling: 12, slingRun: 1.35, launch: 11,
-  magnetTime: 5, pull: 60, jamTime: 5, wave: 6, airTime: 0.8, quakeHit: 10,
+  respect: 1, magnetTime: 5, pull: 60, jamTime: 5, wave: 6, airTime: 0.8, quakeHit: 10,
 };
 export const NO_INPUT = Object.freeze({ x: 0, z: 0, a: 0, b: 0, hold: false });
+const AWAY = 6; // metres between the middle and the first opponent when a crew has the kick-off
 const START = [[1.2 - FIELD.x, 0], [-3.4, 0], [-6, -7.5], [-6, 7.5], [-13, -3.7], [-13, 3.7]];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -68,7 +69,7 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
   const goalDist = (p, team) => Math.hypot(p.x - attackDir(team) * FIELD.x, p.z);
   // Who is asked first has a small advantage, for example at a catch. So the crews take turns from step to step. Without an arena everything is exactly as in 0.1.
   const back = [...players.slice(PER_TEAM), ...players.slice(0, PER_TEAM)], fair = arena !== undefined;
-  let swap = false, launched = false; // launched: the ball from the hatch is still free
+  let swap = false, launched = false, starter = null; // launched: the ball from the hatch is still free. starter: the crew that has the next kick-off, null = the hatch
   const inTurn = () => (swap ? back : players), teams = () => (swap ? [1, 0] : [0, 1]);
   const turned = (id) => (id + PER_TEAM) % (PER_TEAM * 2);
   const m = { s, rng, teams, level, humans, foes, mates, goalDist, canAct, openness, shoot, pass, dash, TUNE, st, style, weak };
@@ -479,14 +480,14 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
 
   function goal(team) {
     const points = b.mode === 'shot' && b.far && b.team === team ? 2 : 1;
-    s.score[team] += points; s.phase = 'goal'; s.t = 2.4; s.charge = [0, 0];
+    s.score[team] += points; starter = 1 - team; s.phase = 'goal'; s.t = 2.4; s.charge = [0, 0];
     const scorer = b.from !== null && teamOf(b.from) === team ? b.from : null;
     say('goal', { team, points, player: scorer });
     for (const p of players) { p.act = null; p.dash = 0; p.want.x = p.want.z = 0; if (p.down <= 0) { setAnim(p, p.team === team ? 'cheer' : 'sad'); } }
     if (s.golden) s.winner = team;
     b.team = null; b.mode = 'loose';
   }
-  function kickoff() { // nobody gets the ball: the middle of the floor shoots it up, and both crews fight for it
+  function kickoff() { // after a goal: the crew that let it in gets the ball in the middle. Only the first ball of a match comes out of the hatch
     s.phase = 'kickoff'; s.t = 1;
     for (const p of players) {
       const d = attackDir(p.team), [x, z] = START[p.id % PER_TEAM];
@@ -496,6 +497,9 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     Object.assign(b, { x: 0, y: 0.16, z: 0, vx: 0, vy: 0, vz: 0, owner: null, mode: 'loose', from: null, team: null, target: null, far: false, bank: 0 });
     dangers.kickoff();
     s.controlled = [1, PER_TEAM + 1];
+    const p = players[starter * PER_TEAM + 1], foe = players[(1 - starter) * PER_TEAM + 1];
+    p.x = -attackDir(starter) * 0.35; foe.x = attackDir(starter) * AWAY; // the ball lies exactly in the middle, see moveBall()
+    Object.assign(b, { owner: p.id, mode: 'held', team: starter }); launched = false; moveBall();
   }
 
   function items() {
@@ -520,7 +524,7 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
       return;
     }
     s.nextItem -= STEP;
-    if (s.nextItem <= 0) { s.item = { kind: rng.pick(kinds), x: rng.range(-16, 16), z: rng.range(-11, 11), t: 0 }; say('itemUp', { kind: s.item.kind }); }
+    if (s.nextItem <= 0) { s.item = { kind: rng.pick(kinds), x: rng.range(14 - FIELD.x, FIELD.x - 14), z: rng.range(5 - FIELD.z, FIELD.z - 5), t: 0 }; say('itemUp', { kind: s.item.kind }); }
   }
 
   function finish() {
@@ -532,7 +536,7 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
 
   function step(inputs = []) {
     if (s.phase === 'end') { for (const p of players) p.animT += STEP; return; }
-    if (s.phase === 'kickoff') { s.t -= STEP; if (s.t <= 0) { s.phase = 'play'; b.vy = TUNE.launch; b.vx = rng.noise(0.6); b.vz = rng.noise(1.4); say('start', {}); say('launch', {}); launched = true; } }
+    if (s.phase === 'kickoff') { s.t -= STEP; if (s.t <= 0) { s.phase = 'play'; say('start', {}); if (b.owner === null) { b.vy = TUNE.launch; b.vx = rng.noise(0.6); b.vz = rng.noise(1.4); say('launch', {}); launched = true; } else players[b.owner].safe = TUNE.respect; } }
     if (s.phase === 'goal') { s.t -= STEP; if (s.t <= 0) { if (s.winner !== null || (!s.golden && s.clock <= 0 && s.score[0] !== s.score[1])) finish(); else kickoff(); if (s.phase === 'end') return; } }
     for (const team of [0, 1]) for (const k of ['rabatz', 'stim', 'oil', 'magnet', 'over', 'jam']) s[k][team] = Math.max(0, s[k][team] - STEP);
     s.wreck = Math.max(0, s.wreck - STEP);

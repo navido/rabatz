@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { FIELD } from '../shared/constants.js';
 import { Builder, glowing, linear } from './geo.js';
-import { NET, coil, coilPlaces, fixtures, floorPictures, nets, seats } from './field.js';
+import { NET, coil, coilPlaces, fixtures, floorPictures, nets, seats, PANE, endPanes } from './field.js';
 import { LOOKS } from './arenas/index.js';
 import { dice, free } from './tools.js';
 import { createDangers } from './dangers.js';
@@ -59,7 +59,7 @@ export function createPlace(scene, teams, arena) {
   const goals = goalLights(teams); root.add(goals.mesh); const push = [9, 9]; // seconds since the last goal
 
   const panes = [];
-  for (const s of [-1, 1]) { for (let i = 0; i < FIELD.x * 2 / 3; i++) panes.push([-FIELD.x + 1.5 + i * 3, s * (FIELD.z + 0.2), 2.9, 0, 0.7, 0.85]); for (const z of [-14.2, -10.9, -7.7, -4.5, 4.5, 7.7, 10.9, 14.2]) panes.push([s * (FIELD.x + 0.2), z, 3.2, Math.PI / 2, 0.7, 0.85]); }
+  for (const s of [-1, 1]) { for (let i = 0; i < FIELD.x * 2 / 3; i++) panes.push([-FIELD.x + 1.5 + i * 3, s * (FIELD.z + 0.2), 2.9, 0, 0.7, 0.85]); for (const z of endPanes) panes.push([s * (FIELD.x + 0.2), z, PANE, Math.PI / 2, 0.7, 0.85]); }
   const walls = panes.length, coilAt = coilPlaces(COILS);
   for (const [x, , z] of coilAt) panes.push([x, z, 5, Math.PI / 2, 2.6, 4.6]); // the lightning around a coil, only after a hit
   const { mesh: power, flare } = current(panes, new THREE.Vector3(...new THREE.Color(VIOLET).toArray()), walls), hot = flare.array; root.add(power);

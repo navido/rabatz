@@ -73,8 +73,8 @@ function mark(m, list, men, ownX) {
 }
 // A loose ball: the others stand in a line across the field behind it, in the order in which they already stand.
 function line(list, b, d) {
-  const n = list.length, x = d * Math.max(8 - FIELD.x, Math.min(FIELD.x - 14, b.x * d - 7));
-  return new Map(list.slice().sort((u, v) => u.z - v.z || u.id - v.id).map((p, i) => [p, { x: x - d * (i % 2) * 3, z: n > 1 ? -9 + 18 * i / (n - 1) : b.z * 0.4 }]));
+  const n = list.length, wide = FIELD.z - 7, x = d * Math.max(8 - FIELD.x, Math.min(FIELD.x - 14, b.x * d - 7));
+  return new Map(list.slice().sort((u, v) => u.z - v.z || u.id - v.id).map((p, i) => [p, { x: x - d * (i % 2) * 3, z: n > 1 ? wide * (2 * i / (n - 1) - 1) : b.z * 0.4 }]));
 }
 // Between the opponent and the own goal: tight near the goal, further back and closer to the middle while the ball is far away.
 function guard(p, man, b, ownX, d, Y, pace) {
@@ -129,7 +129,7 @@ function carry(m, p, L, d) {
   if (threat && nearest < 4 && (threat.x - p.x) * d > -0.5) z += (p.z >= threat.z ? 1 : -1) * 3.4;
   // a catapult just ahead on the wing is worth the way
   const sling = L.sling && Math.abs(p.z) > 8 && SLINGS.find((q) => q.z * p.z > 0 && (q.x - p.x) * d > 0 && (q.x - p.x) * d < 6);
-  if (sling) go(p, sling.x, Math.sign(p.z) * (FIELD.z - 0.8), L.pace); else go(p, d * (FIELD.x - AREA - 0.2), Math.max(-13.5, Math.min(13.5, z)), L.pace);
+  if (sling) go(p, sling.x, Math.sign(p.z) * (FIELD.z - 0.8), L.pace); else go(p, d * (FIELD.x - AREA - 0.2), Math.max(2.5 - FIELD.z, Math.min(FIELD.z - 2.5, z)), L.pace);
   if (p.plan.wind > 0) { p.plan.wind -= STEP; if (p.plan.wind <= 0) m.shoot(p, p.plan.aim, p.plan.power); return; }
   p.plan.t = (p.plan.t ?? L.think) - STEP;
   if (p.plan.t > 0) return;

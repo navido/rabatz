@@ -5,12 +5,17 @@ import { AREA, FIELD, PER_TEAM, SLINGS, STEP } from '../../src/shared/constants.
 import { NO_INPUT, createMatch } from '../../src/sim/index.js';
 import { FOE, hand, input, playing, put, run } from './helpers.js';
 
-test('kick-off: the middle shoots the ball up and nobody owns it, also after a goal', () => {
+test('kick-off: the middle shoots the ball up at the start, after a goal the crew that let it in has the ball', () => {
   const m = createMatch({ seed: 2, humans: [true, true] }), s = m.state;
+  const score = (team) => { const d = team ? -1 : 1; Object.assign(s.ball, { owner: null, mode: 'shot', team, from: team * PER_TEAM + 1, tried: [0, PER_TEAM], curl: 0, x: d * (FIELD.x - 0.5), y: 1, z: 0, vx: d * 25, vy: 0, vz: 0 }); run(m, 0.1); assert.equal(s.phase, 'goal'); };
   const launch = () => { let high = 0; while (s.phase !== 'play') m.step([NO_INPUT, NO_INPUT]); assert.equal(s.ball.owner, null); assert.ok(m.drainEvents().some((e) => e.type === 'launch')); for (let i = 0; i < 60; i++) { m.step([NO_INPUT, NO_INPUT]); high = Math.max(high, s.ball.y); } assert.ok(high > 4 && Math.abs(s.ball.x) < 2, `${high}`); };
   launch();
-  Object.assign(s.ball, { owner: null, mode: 'shot', team: 0, from: 1, tried: [0, PER_TEAM], curl: 0, x: FIELD.x - 0.5, y: 1, z: 0, vx: 25, vy: 0, vz: 0 }); run(m, 0.1); assert.equal(s.phase, 'goal');
-  launch();
+  for (const team of [0, 1]) {
+    score(team); while (s.phase !== 'kickoff') m.step([NO_INPUT, NO_INPUT]);
+    const p = s.players[s.ball.owner]; assert.equal(p.team, 1 - team); assert.equal(s.controlled[1 - team], p.id); assert.ok(Math.hypot(s.ball.x, s.ball.z) < 0.01);
+    for (const q of s.players) if (q.team === team) assert.ok(Math.hypot(q.x, q.z) > 5);
+    m.drainEvents(); while (s.phase !== 'play') m.step([NO_INPUT, NO_INPUT]); assert.equal(s.ball.owner, p.id); assert.ok(p.safe > 0.9); const ev = m.drainEvents(); assert.ok(ev.some((e) => e.type === 'start') && !ev.some((e) => e.type === 'launch'));
+  }
 });
 
 test('the hatch gives no side an advantage: both crews catch the first ball about equally often', () => {

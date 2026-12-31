@@ -90,15 +90,15 @@ export default {
       }
     }
     for (const s of [-1, 1]) { // the rig above the stands, with lamps, and curtains behind them
-      for (const y of [8.6, 9.3]) b.box(FX * 2 + 12, 0.12, 0.12, { color: '#4a4854', at: [0, y, s * (FZ + 5.4)] }); for (let x = -30; x <= 30; x += 3) { b.box(0.08, 0.8, 0.08, { color: '#4a4854', at: [x, 8.95, s * (FZ + 5.4)], rot: [0, 0, 0.6] }); if (x % 6 === 0) { b.add(new THREE.CylinderGeometry(0.28, 0.4, 0.7, 10), { color: '#24232b', at: [x, 8.3, s * (FZ + 5.1)], rot: [s * 0.6, 0, 0] }); b.ball(0.3, { color: glow(x % 12 ? RED : WHITE, 1.6), at: [x, 8, s * (FZ + 4.9)], scale: [1, 0.5, 1] }, 10, 6); } }
-      for (let i = 0; i < 44; i++) b.box(1.5, 7, 0.5, { color: i % 2 ? '#5e1424' : '#7c1c30', at: [-FX - 2.6 + i * 1.52, 2.6, s * (FZ + 8.5 + (i % 2) * 0.25)] });
+      for (const y of [8.6, 9.3]) b.box(FX * 2 + 12, 0.12, 0.12, { color: '#4a4854', at: [0, y, s * (FZ + 5.4)] }); for (let x = -FX; x <= FX; x += 3) { b.box(0.08, 0.8, 0.08, { color: '#4a4854', at: [x, 8.95, s * (FZ + 5.4)], rot: [0, 0, 0.6] }); if (x % 6 === 0) { b.add(new THREE.CylinderGeometry(0.28, 0.4, 0.7, 10), { color: '#24232b', at: [x, 8.3, s * (FZ + 5.1)], rot: [s * 0.6, 0, 0] }); b.ball(0.3, { color: glow(x % 12 ? RED : WHITE, 1.6), at: [x, 8, s * (FZ + 4.9)], scale: [1, 0.5, 1] }, 10, 6); } }
+      for (let i = 0; i < (FX * 2 + 6) / 1.52; i++) b.box(1.5, 7, 0.5, { color: i % 2 ? '#5e1424' : '#7c1c30', at: [-FX - 2.6 + i * 1.52, 2.6, s * (FZ + 8.5 + (i % 2) * 0.25)] });
     }
     const set = new THREE.Mesh(b.build(), solid()); set.receiveShadow = true; root.add(set);
     const air = sign('ON AIR', RED, 'KANAL X / ALLES IST ECHT'), clap = sign('APPLAUS', WHITE, 'JETZT. ODER KELLER.');
     for (const e of [-1, 1]) for (const [map, z] of [[air, -11.3], [clap, 11.3]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 2.25), new THREE.MeshBasicMaterial({ map, fog: false })); m.position.set(e * (FX + 6.6), 2.6, e * z); m.rotation.order = 'YXZ'; m.rotation.y = -e * Math.PI / 2; m.rotation.x = -0.85; root.add(m); }
 
     // small monitors along both walls: always one with the shape and one with the number
-    const at = []; for (const s of [-1, 1]) for (let i = 0; i < 27; i++) { const x = 1.4 - FX + i * 2.2; if (Math.abs(x) > 3.9 && !arena.coils.some((c) => c.z * s > 0 && Math.abs(x - c.x) < 1.9) && Math.abs(x - 12.6 * s) > 1.2) at.push([x, s]); }
+    const at = []; for (const s of [-1, 1]) for (let i = 0; i < (FX * 2 - 2) / 2.2; i++) { const x = 1.4 - FX + i * 2.2; if (Math.abs(x) > 3.9 && !arena.coils.some((c) => c.z * s > 0 && Math.abs(x - c.x) < 1.9) && Math.abs(x - 12.6 * s) > 1.2) at.push([x, s]); }
     const flat = () => new THREE.PlaneGeometry(1.62, 1.62).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), tiles = [0, 1].map((k) => many(region(flat(), k * 224, 412, 224, 224), glass, at.length));
     const box = new Builder(); tiles.forEach((m) => { m.count = 0; }); at.forEach(([x, s], i) => { const m = tiles[i % 2]; m.setMatrixAt(m.count++, M.compose(P.set(x, 0.62, s * (FZ + 1.42)), Q.setFromAxisAngle(D.set(1, 0, 0), -s * 0.22), S.set(1, 1, 1))); box.box(1.8, 0.4, 1.8, { color: '#201e27', at: [x, 0.38, s * (FZ + 1.42)], rot: [-s * 0.22, 0, 0] }); }); root.add(new THREE.Mesh(box.build(), solid()));
     tiles[0].onBeforeRender = (_, __, cam) => { turned = cam.matrixWorld.elements[8] > 0; }; // which team looks at it? Then the shapes stand upright for it
