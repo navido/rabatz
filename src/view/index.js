@@ -30,12 +30,12 @@ export function createView(canvas) {
   const sky = new THREE.HemisphereLight(); scene.add(sky);
   const sun = new THREE.DirectionalLight('#e6ecff', 1.25); // the lamps on the masts
   sun.position.set(-6, 28, 12); /* turns with the camera, or the wet floor would blind the guest */ sun.castShadow = true; sun.shadow.mapSize.set(2048, 1024); sun.shadow.bias = -0.002; sun.shadow.normalBias = 0.03;
-  Object.assign(sun.shadow.camera, { left: -33, right: 33, top: 21, bottom: -21, near: 2, far: 60 }); scene.add(sun);
+  Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 23, bottom: -23, near: 2, far: 64 }); scene.add(sun);
   const post = createPost(renderer), spots = [0, 1].map(() => { const l = new THREE.PointLight('#fff', 1.1, 22, 1.6); scene.add(l); return l; });
   const homeSpots = () => spots.forEach((l, i) => l.position.set(i ? FIELD.x - 1 : 1 - FIELD.x, 4.6, 0)); homeSpots();
   let teams = null, place = null, figures = [], suits = null, built = '', printed = ''; // set by setArena
   const worn = ['', ''];
-  const cam = new THREE.PerspectiveCamera(FOV, 2, 1, 140);
+  const cam = new THREE.PerspectiveCamera(FOV, 2, 1, 240);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fx = createFx(scene, calm), holo = createHolo(scene), stage = createStage(scene, fx, calm);
 

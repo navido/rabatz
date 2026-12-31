@@ -52,7 +52,7 @@ export function createTour(root) {
       if (shown !== a.id) { shown = a.id; $('.site .art').innerHTML = picture(a.id); site.classList.remove('turn'); void site.offsetWidth; site.classList.add('turn'); }
     },
     // The part of the screen that is free for the map, in CSS pixels
-    get sight() { const r = $('.sight').getBoundingClientRect(); return { left: r.left + 6, right: r.right - 6, top: r.top, bottom: r.bottom - 34 }; },
+    get sight() { const r = $('.sight').getBoundingClientRect(); return { left: r.left + 6, right: r.right - 6, top: r.top + 4, bottom: r.bottom - 10 }; },
     // Where the markers stand: view.spots. Only touches the page when one has moved
     move(list) { for (const { id, x, y } of list) { const b = spots[id], to = `translate(${Math.round(x)}px,${Math.round(y)}px)`; if (b.dataset.to !== to) { b.dataset.to = to; b.style.transform = to; } } },
   };

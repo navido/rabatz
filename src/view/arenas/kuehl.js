@@ -33,21 +33,21 @@ const plateSign = (big, small, ink, back) => (g, w, h) => {
 };
 
 function hall(root, solid) {
-  const b = new Builder(), X = FIELD.x;
-  b.box(0.6, 7.5, 44, { color: '#4d626f', at: [X + 9.2, 3.2, 0] }); // the insulated wall
+  const b = new Builder(), X = FIELD.x, LONG = FIELD.z * 2 + 12;
+  b.box(0.6, 7.5, LONG, { color: '#4d626f', at: [X + 9.2, 3.2, 0] }); // the insulated wall
   for (let i = -8; i <= 8; i++) b.box(0.12, 7.5, 0.14, { color: '#2c3c47', at: [X + 8.88, 3.2, i * 2.6 + 1.3] });
-  b.box(0.3, 0.5, 44, { color: '#93abb8', at: [X + 8.8, 0.15, 0] }); // snow that was blown to the wall
+  b.box(0.3, 0.5, LONG, { color: '#93abb8', at: [X + 8.8, 0.15, 0] }); // snow that was blown to the wall
   for (const z of [0, -13.2, 13.2]) { // freezer doors
     b.box(0.5, 5, 5.4, { color: '#4f6675', at: [X + 8.7, 2.3, z] }); b.box(0.4, 4.5, 4.8, { color: '#7b93a1', at: [X + 8.45, 2.2, z] });
     for (const y of [0.9, 3.4]) b.box(0.2, 0.3, 4.8, { color: '#5d7584', at: [X + 8.2, y, z] });
     b.add(new THREE.TorusGeometry(0.72, 0.11, 6, 18), { color: '#e0483a', at: [X + 8, 2.2, z], rot: [0, Math.PI / 2, 0] }); for (let i = 0; i < 3; i++) b.box(0.1, 1.4, 0.1, { color: '#e0483a', at: [X + 8, 2.2, z], rot: [i * 1.047, 0, 0] });
     b.box(0.16, 0.16, 5.4, { color: glow('#e8faff', 1.6), at: [X + 8.3, 4.95, z] }); for (const e of [-1, 1]) b.box(0.16, 5, 0.16, { color: glow('#8fe2ff', 1), at: [X + 8.3, 2.4, z + e * 2.7] });
   }
-  for (const [y, w, c] of [[5.8, 0.34, '#c9dde8'], [6.5, 0.22, '#9fb6c3'], [0.75, 0.26, '#7f98a6']]) b.add(new THREE.CylinderGeometry(w, w, 44, 8), { color: c, at: [X + 8.5, y, 0], rot: [Math.PI / 2, 0, 0] }); // frosted pipes
+  for (const [y, w, c] of [[5.8, 0.34, '#c9dde8'], [6.5, 0.22, '#9fb6c3'], [0.75, 0.26, '#7f98a6']]) b.add(new THREE.CylinderGeometry(w, w, LONG, 8), { color: c, at: [X + 8.5, y, 0], rot: [Math.PI / 2, 0, 0] }); // frosted pipes
   for (let i = -7; i <= 7; i++) { b.add(new THREE.CylinderGeometry(0.46, 0.46, 0.2, 8), { color: '#f2fbff', at: [X + 8.5, 5.8, i * 2.9 + 0.8], rot: [Math.PI / 2, 0, 0] }); b.add(new THREE.ConeGeometry(0.12, 0.7 + (i * i % 4) * 0.18, 5), { color: '#dff4ff', at: [X + 8.4, 5.15, i * 2.9], rot: [Math.PI, 0, 0] }); }
   for (const z of [-6.6, 6.6]) { b.box(1.8, 1.1, 1.8, { color: '#8a6f4d', at: [X + 6.9, 0.5, z] }); b.box(1.5, 0.9, 1.5, { color: '#a58560', at: [X + 6.9, 1.5, z], rot: [0, 0.3, 0] }); b.box(1.56, 0.12, 1.56, { color: '#eef8fd', at: [X + 6.9, 1.98, z], rot: [0, 0.3, 0] }); } // boxes with snow
   // rail behind the goal
-  b.box(0.18, 0.22, 40, { color: '#5b6e7b', at: [END, 4.2, 0] }); for (let i = -3; i <= 3; i++) b.box(0.14, 0.14, 3.4, { color: '#5b6e7b', at: [END + 1.6, 4.4, i * 6], rot: [0, Math.PI / 2, 0] });
+  b.box(0.18, 0.22, LONG - 4, { color: '#5b6e7b', at: [END, 4.2, 0] }); for (let i = -3; i <= 3; i++) b.box(0.14, 0.14, 3.4, { color: '#5b6e7b', at: [END + 1.6, 4.4, i * 6], rot: [0, Math.PI / 2, 0] });
   behindBoth(root, b.build(), solid());
   const c = new Builder(); // both long sides
   for (const s of [-1, 1]) {
@@ -75,7 +75,7 @@ export default {
   build({ root, solid }) {
     hall(root, solid);
     signs(root, [[plateSign('KÜHLHAUS 9', 'MINUS 24 GRAD. IMMER.', '#0f2c3d', '#a9c4d1'), -6.7], [plateSign('TÜR ZU!', 'ES ZIEHT, DU KLON', '#ffffff', '#c23327'), 6.7], [plateSign('FROSTBRUT', 'FRISCH SEIT GESTERN', '#ffffff', '#1d56b8'), 19], [plateSign('HAKEN 27', 'KOPF EINZIEHEN', '#1b1b1b', '#ffc93c'), -19]].map(([draw, z]) => ({ draw, at: [FIELD.x + 7.7, 3.7, z], size: [6.2, 2.3], tilt: -0.6 })), 0.8);
-    const ends = 16, sides = 17, all = (ends + sides) * 2, meat = goods(root, solid, all);
+    const ends = 18, sides = 19, all = (ends + sides) * 2, meat = goods(root, solid, all);
     const mist = haze(root, { color: '#8fb3c6', alpha: 0.36, reach: 1.4, scale: 0.05, speed: 0.012 });
     const breath = puffs(root, 34, (i, r) => { const s = i % 2 ? 1 : -1, z = [0, -13.2, 13.2][i % 3] + (r() - 0.5) * 5; return { at: [s * (FIELD.x + 8), 0.2 + r() * 0.5, z], go: [-s * (0.9 + r() * 0.6), 0.05, (r() - 0.5) * 0.6], life: 4 + r() * 3, from: 1, to: 3.6, color: '#b4d2e0', alpha: 0.26 }; });
     const snow = flakes(root, 90, { size: 0.1, alpha: 0.65, speed: 0.7 });

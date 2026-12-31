@@ -53,10 +53,10 @@ export function roofThings(b) {
       for (let i = 0; i < 4; i++) b.box(1.5, 0.05, 0.16, { color: '#66708f', at: [X(5.6), 1.42, Z(z)], rot: [0, i * 0.785, 0] }); b.box(0.06, 0.1, 1.9, { color: glow('#7fd6ff', 0.9), at: [X(4.28), 1.1, Z(z)] });
     }
     for (const z of [-3, 0, 3]) b.box(0.24, 1.6, 0.24, { color: '#2f3550', at: [X(6.9), 0.8, Z(z * 3)] });
-    for (const [y, c] of [[0.1, '#20253a'], [0.22, '#333a58']]) b.box(0.2, 0.2, 27, { color: c, at: [X(2.0 + y), y, 0] });
+    for (const [y, c] of [[0.1, '#20253a'], [0.22, '#333a58']]) b.box(0.2, 0.2, FIELD.z * 2 - 5, { color: c, at: [X(2.0 + y), y, 0] });
   }
   // a gutter with a line of light along both long sides
-  for (const s of [-1, 1]) { b.box(FIELD.x * 2, 0.16, 0.5, { color: '#20253a', at: [0, 0, s * (FIELD.z + 1.3)] }); for (let i = 0; i < 10; i++) b.box(2.4, 0.06, 0.1, { color: glow(i % 2 ? '#8b5cff' : '#ff2e7e', 0.7), at: [3 - FIELD.x + i * 6, 0.1, s * (FIELD.z + 1.3)] }); }
+  for (const s of [-1, 1]) { b.box(FIELD.x * 2, 0.16, 0.5, { color: '#20253a', at: [0, 0, s * (FIELD.z + 1.3)] }); for (let i = 0; i < FIELD.x / 3; i++) b.box(2.4, 0.06, 0.1, { color: glow(i % 2 ? '#8b5cff' : '#ff2e7e', 0.7), at: [3 - FIELD.x + i * 6, 0.1, s * (FIELD.z + 1.3)] }); }
   return pipes;
 }
 

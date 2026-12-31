@@ -1,6 +1,6 @@
 // Shared by all parts. Units: metres and seconds. See docs/architecture.md.
 export const STEP = 1 / 60;
-export const FIELD = { x: 30, z: 16 };          // half length and half width, the electric walls stand there
+export const FIELD = { x: 33, z: 18 };          // half length and half width, the electric walls stand there
 export const GOAL = { half: 2.5, height: 2.3 }; // half width and height of the opening
 export const AREA = 6.5;                        // radius of the goal area
 export const FAR = 12.5;                        // a goal from further away counts twice

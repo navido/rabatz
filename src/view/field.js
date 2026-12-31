@@ -7,6 +7,11 @@ import { dice } from './tools.js';
 
 const PX = 56;
 export const NET = 1.15; // how deep a goal is
+// The short walls beside a goal: z of the posts, and the panes between them. Four parts of about 3 metres became five with the wider field
+const FROM = 2.9, PARTS = Math.round((FIELD.z - FROM) / 3.2);
+export const PANE = (FIELD.z - FROM) / PARTS;
+const bothSides = (n, at) => Array.from({ length: n }, (_, i) => FROM + (i + at) * PANE).flatMap((z) => [-z, z]);
+export const endPosts = bothSides(PARTS, 0), endPanes = bothSides(PARTS, 0.5);
 export const coilPlaces = (coils) => coils.map((d) => [d.x, 0, d.z + Math.sign(d.z) * 1.25]);
 
 // Two pictures of the floor: the ground, and the lines that shine. A theme can bring its own ground with
@@ -73,7 +78,7 @@ export function fixtures(b, T) {
   }
   // a base below the electric wall
   for (const s of [-1, 1]) { const gap = T.gate || 0, w = FIELD.x + 0.3 - gap; for (const e of [-1, 1]) b.box(w, 0.28, 0.35, { color: '#2a2f41', at: [e * (gap + w / 2), 0.14, s * (FIELD.z + 0.2)] }); for (const e of [-1, 1]) b.box(0.35, 0.28, FIELD.z - GOAL.half - 0.2, { color: '#2a2f41', at: [s * (FIELD.x + 0.2), 0.14, e * (FIELD.z + GOAL.half + 0.2) / 2] }); }
-  const posts = []; for (let i = 0; i <= FIELD.x * 2 / 3; i++) for (const s of [-1, 1]) posts.push([-FIELD.x + i * 3, s * (FIELD.z + 0.2)]); for (const s of [-1, 1]) for (const z of [-12.5, -9.3, -6.1, -2.9, 2.9, 6.1, 9.3, 12.5]) posts.push([s * (FIELD.x + 0.2), z]);
+  const posts = []; for (let i = 0; i <= FIELD.x * 2 / 3; i++) for (const s of [-1, 1]) posts.push([-FIELD.x + i * 3, s * (FIELD.z + 0.2)]); for (const s of [-1, 1]) for (const z of endPosts) posts.push([s * (FIELD.x + 0.2), z]);
   for (const [x, z] of posts) { if (Math.abs(x) < (T.gate || 0)) continue; // the train needs this way
     b.box(0.16, 1.15, 0.16, { color: '#3a4056', at: [x, 0.55, z] }); b.box(0.18, 0.1, 0.18, { color: glow(T.post, 1.4), at: [x, 1.15, z] }); }
   // the catapults: a shining plate on the floor with arrows both ways, and a rail on the wall
@@ -97,7 +102,7 @@ export function coil(b, T) {
 // Where the crowd stands: [x, y, z, turn]
 export function seats(r) {
   const spots = [];
-  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) for (let i = 0; i < 57; i++) if (r() < 0.86) spots.push([-FIELD.x - 2 + i * 1.12 + r() * 0.4, k * 0.5 + 0.12, s * (FIELD.z + 3 + k * 1.15), s > 0 ? Math.PI : 0]);
-  for (const s of [-1, 1]) for (let k = 0; k < 2; k++) for (let i = 0; i < 29; i++) if (r() < 0.86) spots.push([s * (FIELD.x + 3.5 + k * 1.2), 0, -FIELD.z + i * 1.12 + r() * 0.4, -s * Math.PI / 2]);
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) for (let i = 0; i < (FIELD.x * 2 + 3.8) / 1.12; i++) if (r() < 0.86) spots.push([-FIELD.x - 2 + i * 1.12 + r() * 0.4, k * 0.5 + 0.12, s * (FIELD.z + 3 + k * 1.15), s > 0 ? Math.PI : 0]);
+  for (const s of [-1, 1]) for (let k = 0; k < 2; k++) for (let i = 0; i < FIELD.z * 2 / 1.12; i++) if (r() < 0.86) spots.push([s * (FIELD.x + 3.5 + k * 1.2), 0, -FIELD.z + i * 1.12 + r() * 0.4, -s * Math.PI / 2]);
   return spots;
 }

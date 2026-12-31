@@ -47,7 +47,7 @@ function metal(root) {
 
 function works(root, solid) {
   const b = new Builder(), [X, Z] = OVEN, iron = '#3a2c28', dark = '#241a18', rust = '#6a3a26';
-  b.box(0.6, 9, 46, { color: '#1d1412', at: [X + 3.4, 2.5, 0] }); for (let i = -9; i <= 9; i++) b.box(0.4, 9, 0.35, { color: '#33231e', at: [X + 3, 2.5, i * 2.5] });
+  b.box(0.6, 9, FIELD.z * 2 + 14, { color: '#1d1412', at: [X + 3.4, 2.5, 0] }); for (let i = -9; i <= 9; i++) b.box(0.4, 9, 0.35, { color: '#33231e', at: [X + 3, 2.5, i * 2.5] });
   for (const e of [-1, 1]) {
     const z = e * Z, turn = [0, 0, 1.05]; // the axis of the oven points up and to the field
     b.add(new THREE.CylinderGeometry(1.75, 2.35, 3.4, 16), { color: iron, at: [X + 0.6, 2.3, z], rot: turn }); b.add(new THREE.SphereGeometry(2.35, 16, 8), { color: dark, at: [X + 2, 1.5, z] });
@@ -58,7 +58,7 @@ function works(root, solid) {
     // rails along the stream
     for (const s of [-1, 1]) b.box(4.2, 0.35, 0.22, { color: '#4a332a', at: [X - 3.2, 0.1, z + s * 0.78] });
   }
-  b.box(0.5, 0.6, 46, { color: rust, at: [LADLE[0], 7.6, 0] }); // the crane rail
+  b.box(0.5, 0.6, FIELD.z * 2 + 14, { color: rust, at: [LADLE[0], 7.6, 0] }); // the crane rail
   for (const z of [-19, 19]) b.add(new THREE.CylinderGeometry(1.4, 1.8, 9, 12), { color: iron, at: [X + 0.5, 3, z] });
   behindBoth(root, b.build(), solid());
 }

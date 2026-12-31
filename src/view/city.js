@@ -12,7 +12,7 @@ import { createShows } from './city-show.js';
 import { sign } from './tools.js';
 
 const HAZE = '#25134a', CARS = 7, HOP = 1.5, TRAIN_OUT = 3.2; // colour of the distance, wagons, seconds of a flight on the map, second of the flight when the train leaves Linie 0
-const HOVER = { dach: 7.1, kuehl: 4.6, linie: 4.4, schmelze: 6.3, kanal: 9.2 }, MARK = 2.6; // height of the helicopter above an arena. The marker stands in front of it
+const HOVER = { dach: 7.1, kuehl: 4.6, linie: 4.4, schmelze: 6.3, kanal: 9.2 }, MARK = 2.6, AIR = 1.12, SIGN = { side: 34, up: 28, down: 44 }; // height of the helicopter above an arena. The marker stands in front of it
 const v3 = (hex) => { const c = linear(hex); return new THREE.Vector3(c.r, c.g, c.b); }, f = (n) => n.toFixed(4), col = (hex) => { const c = linear(hex); return `vec3(${f(c.r)},${f(c.g)},${f(c.b)})`; };
 
 const LIGHT = `uniform vec2 uFog; uniform vec3 uAt[5], uTint[5]; uniform float time, mist;
@@ -134,18 +134,21 @@ export function createCity(calm) {
   const here = () => { const t = from ? clamp(age / HOP, 0, 1) : 1; hop(from || to, to, t, path); path[1] += up[0] + (up[1] - up[0]) * t * t * (3 - 2 * t); return path; };
   function look(cam, x, z, d) { cam.position.set(x, Math.sin(pitch) * d, z + Math.cos(pitch) * d); cam.rotation.set(-pitch, 0, 0); cam.updateMatrixWorld(); }
   const pixel = (cam, x, y, z) => { P.set(x, y, z).project(cam); return [(P.x + 1) / 2 * W, (1 - P.y) / 2 * H]; };
-  // The nearest camera that shows all five arenas and their markers in the free part of the screen.
+  // Shows all five arenas and their markers in the free part of the screen, with some air around them when there is room. SIGN: size of a marker
+  // around its place in CSS pixels, from the large sign of the chosen arena down to the stars.
   function fit(cam) {
     const { left, right, top, bottom } = box2, key = [W, H, left, right, top, bottom].join(); if (key === fits) return; fits = key; pitch = clamp(0.3 + (bottom - top) / (right - left) * 0.55, 0.5, 0.85); // flatter when there is little height
-    for (rest.d = 24; rest.d < 100; rest.d += 1) {
-      let ok = false;
+    let found = false;
+    for (rest.d = 24; rest.d < 120; rest.d += 1) {
+      const last = found; let ok = false;
       for (let n = 0; n < 6; n++) {
         look(cam, rest.x, rest.z, rest.d); let l = 1e9, r = -1e9, t = 1e9, b = -1e9;
-        for (const id of ARENA_IDS) { const [x, z] = PLACES[id]; for (const [dx, y, dz] of [[-2.4, 0, 0], [2.4, 0, 0], [0, id === 'kanal' ? 7 : 4, 0], [0, 0, MARK + 1.6]]) { const [px, py] = pixel(cam, x + dx, y, z + dz); l = Math.min(l, px); r = Math.max(r, px); t = Math.min(t, py); b = Math.max(b, py); } }
+        for (const id of ARENA_IDS) { const [x, z] = PLACES[id]; for (const [dx, y, dz] of [[-2.4, 0, 0], [2.4, 0, 0], [0, id === 'kanal' ? 7 : 4, 0]]) { const [px, py] = pixel(cam, x + dx, y, z + dz); l = Math.min(l, px); r = Math.max(r, px); t = Math.min(t, py); b = Math.max(b, py); }
+          const [mx, my] = pixel(cam, x, 0, z + MARK); l = Math.min(l, mx - SIGN.side); r = Math.max(r, mx + SIGN.side); t = Math.min(t, my - SIGN.up); b = Math.max(b, my + SIGN.down); }
         ok = r - l <= right - left && b - t <= bottom - top; const unit = 2 * Math.tan(cam.fov * Math.PI / 360) * rest.d / H;
         rest.x += ((l + r) / 2 - (left + right) / 2) * unit; rest.z += ((t + b) / 2 - (top + bottom) / 2) * unit / Math.sin(pitch);
       }
-      if (ok) return;
+      if (last) return; if (ok) { found = true; rest.d *= clamp((bottom - top) / 300, 1, AIR); } // one more round puts the wider picture into the middle
     }
   }
 

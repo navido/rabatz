@@ -30,7 +30,7 @@ One `step` is 1/60 s. `a` and `b` count the presses of the buttons, so a lost pa
 
 Phases: `kickoff` -> `play` -> `goal` -> `kickoff` ... -> `end`.
 
-Kick-off: the middle shoots the ball up, nobody owns it (`launch`). `run` of a runner (0 to 1) is the run-up: straight ahead they get faster, most of all with the ball. The `SLINGS` in the side walls throw a runner along the field, `sling` counts the seconds. A pass over a side wall has `ball.bank` 1 before the wall and 2 after it, and `bank` is said when the mate catches it.
+Kick-off: at the start of a match the middle shoots the ball up, nobody owns it (`launch`). After a goal the crew that let it in has the ball in the middle, also in extra time, and the first opponent stands 6 metres away. For one second nobody can ram the player with the ball. Then there is no `launch`. `run` of a runner (0 to 1) is the run-up: straight ahead they get faster, most of all with the ball. The `SLINGS` in the side walls throw a runner along the field, `sling` counts the seconds. A pass over a side wall has `ball.bank` 1 before the wall and 2 after it, and `bank` is said when the mate catches it.
 
 Events: start, launch, pass, bank, sling, shot, catch, steal, dash, slam, smash, shock, ko, printed, wall, bounce, post, save, block, coil, rabatz, hot, itemUp, item, switch, goal, golden, end. From the dangers and the gear:
 
@@ -92,7 +92,7 @@ The tour starts on a 3D map of the neon city. The same city is the outside of al
     view.spots                        // [{ id, x, y }] in CSS pixels, main gives them to ui.spots()
     view.fly({ ...like map() }), view.flight -> { t, done } | null, view.fly(null)
 
-- The camera of the map finds the nearest place that shows all five arenas in the free part of the screen (`box`).
+- The camera of the map finds the nearest place that shows all five arenas and their markers with the stars in the free part of the screen (`box`), and goes up to 12 % further away.
 - The match exists during the flight, but it does not run. `main.js` starts it at the end or after a tap. A rematch and two phones have no flight.
 - Every arena has a way of its own, a list of points in `flight.js`. The flight to Dach 44 ends exactly where the flight inside begins (`ROOF` in `city-plan.js` holds height and scale), so the small field turns into the real one. Whoever changes the roof or the field changes both at once.
 - In `city-show.js`, "always" is also on the map and "near" only in the flight to this arena. Lights of a closed arena are dim.

@@ -3,7 +3,7 @@
 import { ARENA_IDS } from '../shared/arenas.js';
 
 export const PLACES = { dach: [-3.6, 14], kuehl: [4.6, 6.8], linie: [-4.6, -0.6], schmelze: [4.6, -8.2], kanal: [-1.6, -16.6] };
-export const ROOF = { y: 5.3, scale: 1 / 16 }; // the field of Dach 44 on its tower: height, and city units per metre
+export const ROOF = { y: 5.3, scale: 1 / 17.25 }; // the field of Dach 44 on its tower: height, and city units per metre
 export const SITE = 3.7; // no house stands closer to an arena
 export const CELL = 1.5; // one house and its street
 export const riverX = (z) => 4 * Math.cos((z - 14) * 0.4274);
