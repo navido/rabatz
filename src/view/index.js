@@ -33,7 +33,7 @@ export function createView(canvas) {
   Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 23, bottom: -23, near: 2, far: 64 }); scene.add(sun);
   const post = createPost(renderer), spots = [0, 1].map(() => { const l = new THREE.PointLight('#fff', 1.1, 22, 1.6); scene.add(l); return l; });
   const homeSpots = () => spots.forEach((l, i) => l.position.set(i ? FIELD.x - 1 : 1 - FIELD.x, 4.6, 0)); homeSpots();
-  let teams = null, place = null, figures = [], suits = null, built = '', printed = ''; // set by setArena
+  let teams = null, place = null, figures = [], suits = null, built = '', warmed = '', printed = ''; // set by setArena
   const worn = ['', ''];
   const cam = new THREE.PerspectiveCamera(FOV, 2, 1, 240);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -206,7 +206,7 @@ export function createView(canvas) {
   // ---- the city: map of the tour, and the way into an arena ----
   let city = null, dry = false, flight = null; // flight: { id, t } from the city to the match camera
   const EYE = new THREE.Vector3(), TURN = new THREE.Quaternion(), way = [];
-  function town(o) { if (!city) { city = createCity(calm); city.resize(W, H); } city.set(o); }
+  function town(o) { if (!city) { city = createCity(calm); city.resize(W, H); warm(city.scene); } city.set(o); }
   // Moves the camera from the path of the flight to the place where placeCamera() has put it for the match.
   const lens = (angle) => { if (cam.fov !== angle) { cam.fov = angle; cam.updateProjectionMatrix(); } };
   const near = (n) => { if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } };
@@ -230,10 +230,26 @@ export function createView(canvas) {
     lamps(stage.name === 'champion' ? 0.55 : 1); fx.move(close); ballBox.visible = !stage.name; if (stage.name) holo.update(null); if (stage.name !== 'champion') homeSpots();
   }
 
+  // Draws everything once, also what is still hidden: the train, sparks, blood, power-ups. Without this the phone builds their shaders and
+  // loads their pictures in the middle of a match, and the game stands still for seconds.
+  function warm(world) {
+    const old = [];
+    world.traverse((o) => {
+      if (o.isLight || o.isScene) return; // another number of lights would mean other shaders
+      const g = o.geometry, many = g?.isInstancedBufferGeometry ? g : null; old.push([o, o.visible, o.frustumCulled, o.count, many, many?.instanceCount]);
+      o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh) o.count = Math.max(1, o.count); if (many) many.instanceCount = Math.max(1, many.instanceCount);
+    });
+    if (post.able && low < 2) post.first(world, cam); else renderer.render(world, cam);
+    for (const [o, visible, culled, count, many, n] of old.reverse()) { o.visible = visible; o.frustumCulled = culled; if (o.isInstancedMesh) o.count = count; if (many) many.instanceCount = n; }
+  }
+  // No shadows any more, but the materials stay as they are: new shaders for all of them would stop the match for seconds. The light draws one
+  // last, empty shadow picture, and every place lies behind its end.
+  function noShadow({ shadow }) { shadow.camera.far = shadow.camera.near + 0.01; shadow.camera.updateProjectionMatrix(); shadow.autoUpdate = false; shadow.needsUpdate = true; }
+
   let street = null, level = ''; // the scene of "last shift", built when it is opened for the first time
   const view = {
     calm,
-    shift(id) { if (id && level !== id) { street?.dispose(); street = createShiftView(calm, id); level = id; } street?.clear(); }, // id of a level, null = closed
+    shift(id) { if (id && level !== id) { street?.dispose(); street = createShiftView(calm, id); level = id; warm(street.scene); } street?.clear(); }, // id of a level, null = closed
     shiftEvent(e) { street.event(e); },
     renderShift(s, dt) {
       dt = clamp(num(dt), 0, 0.1); renderer.info.reset(); street.update(s, dt, cam, W, H, lens, low > 0);
@@ -311,9 +327,10 @@ export function createView(canvas) {
         scene.background = linear(T.back); scene.fog.color.copy(linear(T.fog[0])); scene.fog.near = T.fog[1]; scene.fog.far = T.fog[2];
         sky.color.set(T.hemi[0]); sky.groundColor.set(T.hemi[1]); sky.intensity = T.hemi[2]; sun.color.set(T.sun[0]); sun.intensity = T.sun[1];
       }
-      const news = dress(gear);
+      const news = dress(gear), fill = warmed !== built; warmed = built;
       spots.forEach((l, i) => l.color.set(teams[i].color)); fx.clear(); shake = hurt = punch = 0;
       if (stage.name) { stage.set(stage.name, teams[0].color); seat(); if (news[0]) stage.changed(); }
+      if (fill) warm(scene);
     },
     // null = the match, 'gear' = one own clone from close up, 'champion' = the own crew with its prize
     stage(name) {
@@ -328,6 +345,7 @@ export function createView(canvas) {
     fly(o) { flight = null; city?.reflect(renderer, cam, false); if (o) { town({ ...o, jump: true }); flight = { id: o.chosen, t: 0 }; } else for (const f of figures) f.ready = false; },
     dry() { dry = true; }, // no reflection in the streets any more: this phone is too slow for it
     get flight() { return flight && { t: flight.t, done: flight.t >= (calm ? INTRO.calm : INTRO.seconds) }; },
+    get shaders() { return renderer.info.programs.length; }, // must not grow during a match
     get memory() { return { ...renderer.info.memory }; },
     get calls() { return calls; }, // of the whole last picture, with shadows and glow
     get triangles() { return renderer.info.render.triangles; },
@@ -336,8 +354,8 @@ export function createView(canvas) {
     // Makes the picture cheaper. First the shadows and the extras go, then the glow and the fine picture. true = there is one more step
     lower() {
       if (low < 2) low++;
-      fx.low = true; renderer.shadowMap.enabled = false; sun.castShadow = false; stage.dark();
-      for (const w of [scene, stage.studio]) w.traverse((o) => { for (const m of [o.material].flat()) if (m) m.needsUpdate = true; });
+      if (!fx.low) for (const l of [sun, stage.key]) noShadow(l);
+      fx.low = true;
       if (low > 1) view.resize(W, H);
       return low < 2;
     },

@@ -22,6 +22,7 @@ export const TUNE = {
   respect: 1, magnetTime: 5, pull: 60, jamTime: 5, wave: 6, airTime: 0.8, quakeHit: 10,
 };
 export const NO_INPUT = Object.freeze({ x: 0, z: 0, a: 0, b: 0, hold: false });
+const FARBANK = FIELD.z * 1.55; // longest way of a pass over a side wall. It grows with the width of the field
 const AWAY = 6; // metres between the middle and the first opponent when a crew has the kick-off
 const START = [[1.2 - FIELD.x, 0], [-3.4, 0], [-6, -7.5], [-6, 7.5], [-13, -3.7], [-13, 3.7]];
 
@@ -145,7 +146,7 @@ export function createMatch({ seed = 1, humans = [true, false], level = 0, secon
     for (const q of mates(p)) for (const side of [-1, 1]) {
       if (q.down > 0) continue;
       const dx = q.x - p.x, dz = overWall(p.z, q.z, side), d = Math.hypot(dx, dz);
-      if (d > 24 || Math.abs(dx) < 2) continue;
+      if (d > FARBANK || Math.abs(dx) < 2) continue;
       let score = -d * 0.08 + dx * attackDir(p.team) * 0.05 - (aimed ? 0.5 : 0.6 - openness(q) * 0.25);
       if (aimed) { const c = (dx * x + dz * z) / (d * Math.hypot(x, z)); if (c < 0.85) continue; score += c * 4; }
       if (score > best) { best = score; to = q; wall = side; }
