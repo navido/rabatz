@@ -54,7 +54,7 @@ export function createStage(arena, fx, calm) {
   const stage = {
     studio, get name() { return name; },
     set(next, tone) { if (next === name && tone === color) return; if (next !== name) { t = 0; turn = 0; flash = 0; } name = next; color = tone; build(); },
-    dark() { key.castShadow = false; },
+    key,
     // New gear: a ring runs up the clone, and it shows what it has got.
     changed() { if (name === 'gear') { flash = 1; if (!calm) { turn = 0; fx.burst(22, 0, 1.2, 0, 4, [color, '#ffffff', GOLD], 0.06, 0.6); } } },
     // figures: the own crew. place(figure, x, y, z, face, pose, ctx) moves one of them.

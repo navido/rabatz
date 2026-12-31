@@ -31,6 +31,8 @@ export function createPost(renderer) {
       full = new THREE.WebGLMultisampleRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat }); full.samples = 4; full.texture.encoding = THREE.sRGBEncoding;
       const s = (k) => [0, 1].map(() => target(Math.max(8, Math.round(w / k)), Math.max(8, Math.round(h / k)))); half = s(4); small = s(12); last.uniforms.h.value = h / Math.max(1, renderer.getPixelRatio());
     },
+    // Only the scene, and nobody sees it: for warm() in index.js
+    first(world, eye) { renderer.setRenderTarget(full); renderer.render(world, eye); renderer.setRenderTarget(null); },
     render(world, eye, hurt, shine = 1) { // shine: how strong the glow is
       renderer.setRenderTarget(full); renderer.render(world, eye);
       const old = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;

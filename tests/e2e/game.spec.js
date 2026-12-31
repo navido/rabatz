@@ -95,6 +95,17 @@ test('broken progress gives a fresh start and keeps the language', async ({ page
   await open(page); await expect(page.locator('[data-act=solo]')).toContainText('Alone'); expect(await page.evaluate(() => __game.tour.best)).toEqual([0, 0, 0, 0, 0]);
 });
 
+test('no new shaders in the middle of a match: not for the first train and not when the quality goes down', async ({ page }) => {
+  page.on('pageerror', (e) => { throw e; }); await page.setViewportSize({ width: 200, height: 430 }); await page.goto('/?seed=5&flight=0&arena=linie'); await page.waitForSelector('html[data-ready]'); await manual(page);
+  const [start, ...later] = await page.evaluate(() => {
+    const { view } = __game, list = []; __game.run(1.5); list.push(view.shaders);
+    Object.assign(__game.state.danger, { kind: 'train', phase: 'warn', t: 0.3, dir: 1, pos: -24, mask: 0 }); __game.run(0.2); list.push(view.shaders); __game.run(0.4); list.push(view.shaders);
+    view.event({ type: 'ko', player: 7, x: 2, z: 2, by: 'train' }); __game.state.wreck = 3; __game.state.item = { kind: 'stim', x: 1, z: 1, t: 1 }; __game.run(0.05); list.push(view.shaders);
+    view.lower(); __game.run(0.05); list.push(view.shaders); return list;
+  });
+  expect(later).toEqual(later.map(() => start));
+});
+
 test('changing the arena 20 times does not use more and more graphics memory', async ({ page }) => {
   await open(page); await manual(page);
   const at = await page.evaluate(async () => {

@@ -73,6 +73,8 @@ After `hi` both phones know the union of what is unlocked. The host picks the ar
 
 `figure.js` builds the clones, `figure-gear.js` what they wear, `bones.js` their skeleton, `fx.js` rings, trails and sparks, `holo.js` the power-ups, `stage.js` the two scenes without a match, `post.js` the glow. A vertex colour from `glow()` in `geo.js` shines by itself. The movements (`anim*.js`) come from Handball Mega Spiel. With "reduced motion" (`calm`) there is no shaking and no flying parts. `lower()` makes the picture cheaper in two steps: first without shadows, then without the glow and with fewer pixels. It returns true while there is a next step. `view.calls` counts the draw calls of a whole picture.
 
+No new shaders during a match, they stop a phone for seconds. `warm()` in `view/index.js` draws every new scene once with all its hidden parts, so create materials when the arena is built, not later. `lower()` leaves the materials alone, it only empties the shadows. `view.shaders` counts them.
+
 ### City map and flight
 
 The tour starts on a 3D map of the neon city. The same city is the outside of all arenas in the flight before a match alone. The idea comes from the world map and the TV intro of Handball Mega Spiel, the city is our own.
